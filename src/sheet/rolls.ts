@@ -5,6 +5,7 @@ import { persist } from 'zustand/middleware';
 
 import { isSides } from '@/dice3d/polyhedra';
 import { roll, type Mode, type RollResult } from '@/rules/dice';
+import { combineMode, type RollEffects } from '@/rules/rollEffects';
 import { persistStorage } from '@/state/storage';
 
 /** Full: cinematic 3D dice. Quick: the result toast with a short number tumble. Off: just the result. */
@@ -46,7 +47,8 @@ type RollState = {
   setForceNextD20: (face?: number) => void;
   dismiss: () => void;
   finishStage: () => void;
-  roll: (expression: string, label: string, opts?: { mode?: Mode; critical?: boolean }) => RollResult;
+  /** `effects` (from rollEffects) adds condition advantage/disadvantage, or fails the roll outright. */
+  roll: (expression: string, label: string, opts?: { mode?: Mode; critical?: boolean; effects?: RollEffects }) => RollResult;
 };
 
 /** True when a roll has real dice the 3D stage can show (d4-d20; not flat numbers or d100). */
@@ -64,9 +66,17 @@ export const useRolls = create<RollState>()((set, get) => ({
     if (staged) set({ staged: undefined, latest: staged, log: [staged, ...get().log].slice(0, 50) });
   },
   roll: (expression, label, opts = {}) => {
+    if (opts.effects?.autoFail) {
+      // No dice: the roll fails whatever it would have been.
+      const result: RollResult = { label, expression, dice: [], modifier: 0, total: 0, mode: 'normal', autoFail: opts.effects.autoFail, at: Date.now() };
+      set((s) => ({ latest: result, log: [result, ...s.log].slice(0, 50) }));
+      if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      return result;
+    }
+    const { mode, note } = opts.effects ? combineMode(opts.mode ?? get().mode, opts.effects) : { mode: opts.mode ?? get().mode, note: undefined };
     const forced = __DEV__ && /d20/.test(expression) ? get().forceNextD20 : undefined;
     const rng = forced ? () => (forced - 1) / 20 + 1e-9 : undefined;
-    const result = roll(expression, { label, mode: opts.mode ?? get().mode, critical: opts.critical, rng });
+    const result: RollResult = { ...roll(expression, { label, mode, critical: opts.critical, rng }), note };
     if (forced) set({ forceNextD20: undefined });
 
     if (useDiceSettings.getState().animation === 'full' && canStage(result)) {

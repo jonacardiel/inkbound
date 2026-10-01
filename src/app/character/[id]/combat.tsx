@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { d20Plus } from '@/rules/dice';
 import { toggleRage } from '@/rules/play';
+import { rollEffects } from '@/rules/rollEffects';
 import { Button, Section, TabBody } from '@/sheet/parts';
 import { useRolls } from '@/sheet/rolls';
 import { useSheet } from '@/sheet/useSheet';
@@ -34,7 +35,7 @@ export default function Combat() {
                 accessibilityRole="button"
                 accessibilityLabel={`${atk.name} attack roll ${signedNumber(atk.toHit)}`}
                 onPress={() => {
-                  const r = roll(d20Plus(atk.toHit), `${atk.name} attack`);
+                  const r = roll(d20Plus(atk.toHit), `${atk.name} attack`, { effects: rollEffects(character.play, { type: 'attack' }) });
                   setCrits((c) => ({ ...c, [atk.name]: r.crit === 'success' }));
                 }}
                 style={({ pressed }) => [styles.pill, { borderColor: color }, pressed && { opacity: 0.7 }]}>

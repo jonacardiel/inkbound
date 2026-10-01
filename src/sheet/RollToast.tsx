@@ -33,19 +33,26 @@ export function RollToast({ color }: { color: string }) {
       <Pressable
         onPress={dismiss}
         accessibilityRole="button"
-        accessibilityLabel={`${latest.label}: ${latest.total}${latest.crit === 'success' ? ', natural 20' : latest.crit === 'fail' ? ', natural 1' : ''}. Tap to dismiss.`}
+        accessibilityLabel={`${latest.label}: ${latest.autoFail ? `fails automatically, ${latest.autoFail}` : latest.total}${latest.crit === 'success' ? ', natural 20' : latest.crit === 'fail' ? ', natural 1' : ''}${latest.note ? `. ${latest.note}` : ''}. Tap to dismiss.`}
         accessibilityLiveRegion="polite"
-        style={[styles.toast, { borderColor: latest.crit === 'success' ? color : latest.crit === 'fail' ? '#C23B3B' : palettes.dark.rule }]}>
+        style={[styles.toast, { borderColor: latest.crit === 'success' ? color : latest.crit === 'fail' || latest.autoFail ? '#C23B3B' : palettes.dark.rule }]}>
         <View style={{ flex: 1 }}>
           <Text style={styles.label} numberOfLines={1}>
             {latest.label}
             {latest.mode !== 'normal' ? `  · ${latest.mode}` : ''}
           </Text>
           <Text style={styles.breakdown} numberOfLines={1}>
-            {breakdown(latest)}
+            {latest.autoFail ? `Fails automatically: ${latest.autoFail}` : breakdown(latest)}
           </Text>
+          {latest.note ? <Text style={styles.note}>{latest.note}</Text> : null}
         </View>
-        <Total key={latest.at} result={latest} color={color} />
+        {latest.autoFail ? (
+          <View style={styles.totalWrap}>
+            <Text style={styles.fail}>FAIL</Text>
+          </View>
+        ) : (
+          <Total key={latest.at} result={latest} color={color} />
+        )}
       </Pressable>
     </Animated.View>
   );
@@ -112,4 +119,6 @@ const styles = StyleSheet.create({
   totalWrap: { minWidth: 64, alignItems: 'center' },
   total: { fontFamily: fonts.display, fontSize: 40, fontVariant: ['tabular-nums'] },
   crit: { fontFamily: fonts.bodyBold, fontSize: 10, letterSpacing: 1.2 },
+  note: { fontFamily: fonts.bodyBold, fontSize: 12, color: palettes.dark.accent, marginTop: 2 },
+  fail: { fontFamily: fonts.display, fontSize: 26, color: '#E0605A', letterSpacing: 1 },
 });

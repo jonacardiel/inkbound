@@ -13,6 +13,10 @@ export type RollResult = {
   mode: Mode;
   /** Natural 20 / natural 1 on a d20 roll. */
   crit?: 'success' | 'fail';
+  /** Why the roll has advantage or disadvantage, when a condition is involved. */
+  note?: string;
+  /** Set when the roll failed without rolling, naming why (e.g. "Paralyzed"). */
+  autoFail?: string;
   at: number;
 };
 

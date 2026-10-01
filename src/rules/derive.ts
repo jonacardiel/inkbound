@@ -4,6 +4,7 @@ import { ABILITIES, classLevel, content, subclassLevel, type Ability, type Equip
 import type { Character } from './character';
 import { ITEM_EFFECTS, type ItemEffect } from './magicItems';
 import { resourcesFor, type Resource } from './resources';
+import { effectiveMaxHp, effectiveSpeed, passiveScore } from './rollEffects';
 
 export type AbilityLine = { score: number; mod: number; save: number; saveProficient: boolean };
 export type SkillLine = { ability: Ability; bonus: number; proficient: boolean; expertise: boolean };
@@ -203,6 +204,8 @@ export function derive(character: Character): Sheet {
   const cs = levelRow.classSpecific ?? {};
   if (typeof cs.unarmoredMovement === 'number' && !armor && !shield) speed += cs.unarmoredMovement;
   if (has('fast-movement') && !heavy) speed += 10;
+  // Grappled, restrained or unable to move: 0. Exhaustion 2 halves it, 5 makes it 0.
+  speed = effectiveSpeed(character.play, speed);
 
   // --- Initiative and senses --------------------------------------------------------
   let initiative = mods.dex;
@@ -210,7 +213,8 @@ export function derive(character: Character): Sheet {
   if (background?.originFeat === 'alert') initiative += profBonus;
   else if (jackOfAllTrades) initiative += Math.floor(profBonus / 2);
   else if (remarkableAthlete) initiative += Math.ceil(profBonus / 2);
-  const passivePerception = 10 + skills['skill-perception'].bonus;
+  // Disadvantage on checks (Poisoned, Exhaustion...) is -5 to passive scores; advantage +5.
+  const passivePerception = passiveScore(character.play, 'wis', skills['skill-perception'].bonus);
 
   // --- Attacks ----------------------------------------------------------------------
   const rageBonus = character.play.raging && typeof cs.rageDamageBonus === 'number' ? cs.rageDamageBonus : 0;
@@ -287,7 +291,8 @@ export function derive(character: Character): Sheet {
     profBonus,
     abilities,
     skills,
-    maxHp,
+    // Exhaustion 4 halves the HP maximum.
+    maxHp: effectiveMaxHp(character.play, maxHp),
     hitDie,
     ac,
     speed,

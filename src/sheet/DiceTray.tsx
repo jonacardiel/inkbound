@@ -202,7 +202,9 @@ export function DiceTray({ color }: { color: string }) {
                 <Text style={styles.logLabel} numberOfLines={1}>
                   {r.label}
                 </Text>
-                <Text style={[styles.logTotal, r.crit === 'success' && { color }, r.crit === 'fail' && { color: '#E0605A' }]}>{r.total}</Text>
+                <Text style={[styles.logTotal, r.crit === 'success' && { color }, (r.crit === 'fail' || r.autoFail) && { color: '#E0605A' }]}>
+                  {r.autoFail ? 'FAIL' : r.total}
+                </Text>
               </View>
             ))}
           </ScrollView>

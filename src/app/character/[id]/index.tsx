@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ABILITIES, content } from '@/content';
 import { d20Plus } from '@/rules/dice';
+import { activeRollEffects, rollEffects } from '@/rules/rollEffects';
 import { currentHp, deathSave, longRest, setExhaustion, shortRest, toggleCondition } from '@/rules/play';
 import { Button, Section, StatBox, TabBody } from '@/sheet/parts';
 import { useRolls } from '@/sheet/rolls';
@@ -22,7 +23,7 @@ export default function Overview() {
   const down = currentHp(character, sheet) === 0;
 
   const rollDeathSave = () => {
-    const result = roll('1d20', 'Death saving throw', { mode: 'normal' });
+    const result = roll('1d20', 'Death saving throw', { mode: 'normal', effects: rollEffects(character.play, { type: 'save' }) });
     update((c) => deathSave(c, result.total).character);
   };
 
@@ -57,13 +58,13 @@ export default function Overview() {
             const line = sheet.abilities[a];
             return (
               <View key={a} style={styles.abilityCell}>
-                <Pressable accessibilityRole="button" accessibilityHint="Rolls an ability check" onPress={() => roll(d20Plus(line.mod), `${a.toUpperCase()} check`)}>
+                <Pressable accessibilityRole="button" accessibilityHint="Rolls an ability check" onPress={() => roll(d20Plus(line.mod), `${a.toUpperCase()} check`, { effects: rollEffects(character.play, { type: 'check', ability: a }) })}>
                   <AbilityMedallion ability={a} score={line.score} color={color} size={80} />
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`${a.toUpperCase()} saving throw ${signedNumber(line.save)}${line.saveProficient ? ', proficient' : ''}. Tap to roll.`}
-                  onPress={() => roll(d20Plus(line.save), `${a.toUpperCase()} save`)}
+                  onPress={() => roll(d20Plus(line.save), `${a.toUpperCase()} save`, { effects: rollEffects(character.play, { type: 'save', ability: a }) })}
                   style={[styles.save, line.saveProficient && { borderColor: color }]}>
                   <Text style={styles.saveText}>{`Save ${signedNumber(line.save)}`}</Text>
                 </Pressable>
@@ -76,7 +77,7 @@ export default function Overview() {
       <View style={styles.statRow}>
         <StatBox label="Prof" value={signedNumber(sheet.profBonus)} />
         <StatBox label="Passive Perc." value={sheet.passivePerception} />
-        <StatBox label="Initiative" value={signedNumber(sheet.initiative)} onPress={() => roll(d20Plus(sheet.initiative), 'Initiative')} />
+        <StatBox label="Initiative" value={signedNumber(sheet.initiative)} onPress={() => roll(d20Plus(sheet.initiative), 'Initiative', { effects: rollEffects(character.play, { type: 'check', ability: 'dex' }) })} />
         <Pressable
           accessibilityRole="switch"
           accessibilityState={{ checked: character.play.inspiration }}
@@ -107,6 +108,16 @@ export default function Overview() {
               );
             })}
         </View>
+        {activeRollEffects(character.play).length ? (
+          <View style={styles.rollEffects} accessibilityLabel={`Affecting your rolls and stats: ${activeRollEffects(character.play).join('. ')}`}>
+            <Text style={styles.rollEffectsTitle}>AFFECTING YOUR ROLLS AND STATS</Text>
+            {activeRollEffects(character.play).map((line) => (
+              <Text key={line} style={styles.small}>
+                {line}
+              </Text>
+            ))}
+          </View>
+        ) : null}
         {character.play.conditions.map((id) => {
           const cond = content.conditions.get(id);
           return (
@@ -224,6 +235,8 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   chip: { borderWidth: 1, borderColor: palettes.dark.rule, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6, minHeight: 34, justifyContent: 'center' },
   chipText: { fontFamily: fonts.bodyBold, fontSize: 13, color: palettes.dark.inkMuted },
+  rollEffects: { borderRadius: 8, borderWidth: 1, borderColor: palettes.dark.accent, padding: space.md, gap: 4 },
+  rollEffectsTitle: { fontFamily: fonts.bodyBold, fontSize: 11, letterSpacing: 1.2, color: palettes.dark.accent },
   conditionInfo: { borderLeftWidth: 2, borderLeftColor: '#C23B3B', paddingLeft: space.md, gap: 4 },
   conditionName: { fontFamily: fonts.bodyBold, color: palettes.dark.ink },
   exhaustion: { flexDirection: 'row', alignItems: 'center', gap: space.md },

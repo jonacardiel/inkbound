@@ -5,6 +5,7 @@ import { content, type Spell } from '@/content';
 import { schoolMeta } from '@/content/meta/races';
 import { d20Plus } from '@/rules/dice';
 import { setConcentration, spendSlot, togglePrepared } from '@/rules/play';
+import { rollEffects } from '@/rules/rollEffects';
 import { spellAccess } from '@/rules/spells';
 import { Button, Section, StatBox, TabBody } from '@/sheet/parts';
 import { useRolls } from '@/sheet/rolls';
@@ -67,7 +68,7 @@ export default function Spells() {
 
       <View style={styles.statRow}>
         <StatBox label="Save DC" value={sc.saveDc} />
-        <StatBox label="Spell attack" value={signedNumber(sc.attackBonus)} onPress={() => roll(d20Plus(sc.attackBonus), 'Spell attack')} />
+        <StatBox label="Spell attack" value={signedNumber(sc.attackBonus)} onPress={() => roll(d20Plus(sc.attackBonus), 'Spell attack', { effects: rollEffects(character.play, { type: 'attack' }) })} />
         <StatBox label="Ability" value={sc.ability.toUpperCase()} />
         {access.prepares ? <StatBox label="Prepared" value={`${preparedCount}/${sc.preparedMax}`} /> : null}
       </View>
