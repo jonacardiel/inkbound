@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ABILITIES, content, type Ability } from '@/content';
 import type { Choice } from '@/rules/choices';
+import { ReadMore } from '@/ui/ReadMore';
 import { fonts, palettes, space } from '@/ui/theme';
 
 const NAME: Record<Ability, string> = { str: 'STR', dex: 'DEX', con: 'CON', int: 'INT', wis: 'WIS', cha: 'CHA' };
@@ -67,6 +68,7 @@ export function AsiPicker({ choice, value, onChange, scores, color }: { choice: 
                 <Text style={styles.hint} numberOfLines={3}>
                   {feat.desc.join(' ')}
                 </Text>
+                <ReadMore id={id} color={color} />
               </Pressable>
             );
           })}

@@ -139,9 +139,11 @@ export default function LevelUp() {
           {features.map((f) => (
             <View key={f.index} style={[styles.feature, { borderLeftColor: color }]}>
               <Text style={styles.featureName}>{f.name}</Text>
-              <Text style={styles.small} numberOfLines={6}>
-                {f.desc.join(' ')}
-              </Text>
+              {f.desc.map((d) => (
+                <Text key={d} style={styles.small}>
+                  {d}
+                </Text>
+              ))}
             </View>
           ))}
         </Section>

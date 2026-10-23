@@ -12,7 +12,7 @@ import { fonts, palettes, space } from '@/ui/theme';
 const HIDDEN = /^(ability-score-improvement|.*-subclass|.*-ability-score-improvement.*)$/;
 
 export default function Features() {
-  const { character, sheet } = useSheet()!;
+  const { character, sheet, color } = useSheet()!;
   const [open, setOpen] = useState<string>();
   const cls = content.classes.get(character.classes[0].classId);
   const background = content.backgrounds.find(character.background);
@@ -30,6 +30,8 @@ export default function Features() {
 
   const item = (key: string, name: string, meta: string, desc: string[], chosen: string[] = []) => {
     const expanded = open === key;
+    // Two lines hold roughly 90 characters at phone width; longer text gets a "more" hint.
+    const long = desc.length > 1 || (desc[0]?.length ?? 0) > 90;
     return (
       <Pressable
         key={key}
@@ -45,6 +47,7 @@ export default function Features() {
         <Text style={styles.desc} numberOfLines={expanded ? undefined : 2}>
           {desc.join('\n\n')}
         </Text>
+        {long ? <Text style={[styles.more, { color }]}>{expanded ? 'Show less ▴' : 'Read more ▾'}</Text> : null}
       </Pressable>
     );
   };
@@ -76,4 +79,5 @@ const styles = StyleSheet.create({
   meta: { fontFamily: fonts.body, fontSize: 12, color: palettes.dark.inkMuted },
   chosen: { fontFamily: fonts.bodyBold, fontSize: 13, color: palettes.dark.accent },
   desc: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, color: palettes.dark.inkMuted },
+  more: { fontFamily: fonts.bodyBold, fontSize: 13 },
 });

@@ -1,6 +1,7 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useGlobalSearchParams, usePathname, type Href } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -70,10 +71,10 @@ export default function SheetLayout() {
           </Pressable>
           <Portrait portrait={character.portrait} race={character.race} name={character.name} color={color} style={[styles.portrait, { borderColor: color }]} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.name} numberOfLines={1}>
+            <Text style={[styles.name, character.name.length > 18 && styles.nameLong]} numberOfLines={3}>
               {character.name}
             </Text>
-            <Text style={styles.sub} numberOfLines={1}>
+            <Text style={styles.sub} numberOfLines={2}>
               {`${race.name} ${content.classes.get(entry.classId).name} ${entry.level}`}
               {entry.subclassId ? ` · ${content.subclasses.get(entry.subclassId).name}` : ''}
             </Text>
@@ -96,23 +97,8 @@ export default function SheetLayout() {
         </View>
       </View>
 
-      <View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
-          {tabs.map((t) => {
-            const active = t.route === current;
-            return (
-              <Pressable
-                key={t.title}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                onPress={() => router.replace(`/character/${id}${t.route ? `/${t.route}` : ''}` as Href)}
-                style={[styles.tab, active && { borderBottomColor: color }]}>
-                <Text style={[styles.tabText, { color: active ? palettes.dark.ink : palettes.dark.inkMuted }]}>{t.title}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+      <TabBar tabs={tabs} current={current} color={color} onSelect={(route) => router.replace(`/character/${id}${route ? `/${route}` : ''}` as Href)} />
+
 
       <View style={{ flex: 1 }}>
         <Stack screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: palettes.dark.table } }} />
@@ -120,6 +106,66 @@ export default function SheetLayout() {
       <RollToast color={color} />
       <DiceTray color={color} />
       <RollStage color={color} />
+    </View>
+  );
+}
+
+/**
+ * Sheet tabs. Casters have more tabs than fit on a phone, so the bar scrolls:
+ * the current tab is scrolled into view, and a fade on the right edge shows
+ * that more tabs are hidden.
+ */
+function TabBar({ tabs, current, color, onSelect }: { tabs: typeof TABS; current: string; color: string; onSelect: (route: string) => void }) {
+  const scroller = useRef<ScrollView>(null);
+  const offsets = useRef<Record<string, number>>({});
+  const [width, setWidth] = useState(0);
+  const [contentWidth, setContentWidth] = useState(0);
+  const [scrollX, setScrollX] = useState(0);
+  const moreHidden = contentWidth - width - scrollX > 4;
+
+  useEffect(() => {
+    const x = offsets.current[current];
+    if (x !== undefined) scroller.current?.scrollTo({ x: Math.max(0, x - space.lg), animated: true });
+  }, [current, width]);
+
+  return (
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      <ScrollView
+        ref={scroller}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.tabs}
+        onContentSizeChange={(w) => setContentWidth(w)}
+        onScroll={(e) => setScrollX(e.nativeEvent.contentOffset.x)}
+        scrollEventThrottle={32}>
+        {tabs.map((t) => {
+          const active = t.route === current;
+          return (
+            <Pressable
+              key={t.title}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              onLayout={(e) => {
+                offsets.current[t.route] = e.nativeEvent.layout.x;
+                // Tabs measure after the first render, so the current one scrolls itself into view.
+                if (active) scroller.current?.scrollTo({ x: Math.max(0, e.nativeEvent.layout.x - space.lg), animated: false });
+              }}
+              onPress={() => onSelect(t.route)}
+              style={[styles.tab, active && { borderBottomColor: color }]}>
+              <Text style={[styles.tabText, { color: active ? palettes.dark.ink : palettes.dark.inkMuted }]}>{t.title}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      {moreHidden ? (
+        <LinearGradient
+          colors={['rgba(22,18,15,0)', palettes.dark.table]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={styles.tabFade}
+          pointerEvents="none"
+        />
+      ) : null}
     </View>
   );
 }
@@ -140,6 +186,8 @@ const styles = StyleSheet.create({
   back: { fontSize: 32, lineHeight: 34, color: palettes.dark.inkMuted, paddingRight: 4 },
   portrait: { width: 48, height: 64, borderRadius: 6, borderWidth: 1.5, overflow: 'hidden' },
   name: { fontFamily: fonts.display, fontSize: 24, color: palettes.dark.ink },
+  // Long names wrap (up to three lines beside the portrait); a smaller size keeps most to two.
+  nameLong: { fontSize: 19 },
   sub: { fontFamily: fonts.body, fontSize: 14, color: palettes.dark.inkMuted },
   levelUp: { borderWidth: 1.5, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6, minHeight: 34, justifyContent: 'center' },
   levelUpText: { fontFamily: fonts.bodyBold, fontSize: 13 },
@@ -150,4 +198,5 @@ const styles = StyleSheet.create({
   tabs: { paddingHorizontal: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palettes.dark.rule },
   tab: { paddingHorizontal: space.md, paddingVertical: space.md, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   tabText: { fontFamily: fonts.bodyBold, fontSize: 14 },
+  tabFade: { position: 'absolute', top: 0, right: 0, bottom: 1, width: 40 },
 });

@@ -6,6 +6,7 @@ import { describe } from '@/content/describe';
 import { schoolMeta } from '@/content/meta/races';
 import type { Choice, ChoiceOption } from '@/rules/choices';
 import { ArtImage } from '@/ui/ArtImage';
+import { ReadMore } from '@/ui/ReadMore';
 import { fonts, palettes, space } from '@/ui/theme';
 
 type Props = {
@@ -142,6 +143,7 @@ function OptionView({
               {blurb}
             </Text>
           ) : null}
+          <ReadMore id={id} color={color} />
         </View>
       </Pressable>
     );
@@ -160,6 +162,7 @@ function OptionView({
           {blurb}
         </Text>
       ) : null}
+      {blurb && view !== 'itemCard' ? <ReadMore id={id} color={color} /> : null}
       {view === 'itemCard' ? <Text style={styles.meta}>{itemStats(id)}</Text> : null}
     </Pressable>
   );

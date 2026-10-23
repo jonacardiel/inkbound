@@ -44,3 +44,40 @@ export function describe(id: string): { name: string; blurb?: string } {
   // Plain strings (favored enemies, terrains): capitalize.
   return { name: id.charAt(0).toUpperCase() + id.slice(1) };
 }
+
+const asList = (desc?: string | string[]) => (desc === undefined ? [] : Array.isArray(desc) ? desc : [desc]);
+
+/**
+ * The full text behind a choice card, for the "Read more" panel: every
+ * paragraph, plus a stats line for spells. Undefined when there is nothing
+ * more to read than the name.
+ */
+export function details(id: string): { name: string; meta?: string; paragraphs: string[] } | undefined {
+  const { name } = describe(id);
+  const spell = content.spells.find(id);
+  if (spell) {
+    const components = spell.components.join(', ') + (spell.material ? ` (${spell.material})` : '');
+    return {
+      name,
+      meta: [
+        `${spell.level === 0 ? 'Cantrip' : `Level ${spell.level}`} ${content.magicSchools.get(spell.school).name.toLowerCase()}${spell.ritual ? ' (ritual)' : ''}`,
+        `Casting time: ${spell.castingTime}`,
+        `Range: ${spell.range}`,
+        `Components: ${components}`,
+        `Duration: ${spell.concentration ? 'Concentration, ' : ''}${spell.duration}`,
+      ].join('\n'),
+      paragraphs: [...spell.desc, ...(spell.higherLevel ?? []).map((p) => `At higher levels. ${p}`)],
+    };
+  }
+  const skill = id.startsWith('skill-') ? content.skills.find(id.slice(6)) : undefined;
+  const source =
+    skill?.desc ??
+    (content.equipment.find(id) ?? content.magicItems.find(id))?.desc ??
+    content.features.find(id)?.desc ??
+    content.traits.find(id)?.desc ??
+    content.subraces.find(id)?.desc ??
+    content.subclasses.find(id)?.desc ??
+    content.feats.find(id)?.desc;
+  const paragraphs = asList(source);
+  return paragraphs.length ? { name, paragraphs } : undefined;
+}
