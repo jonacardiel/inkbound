@@ -13,6 +13,9 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { registerOffline } from '@/state/offline';
 import { fonts, usePalette } from '@/ui/theme';
 
+// Any screen that throws shows a "Something went wrong" page instead of a blank screen.
+export { ErrorScreen as ErrorBoundary } from '@/ui/ErrorScreen';
+
 SplashScreen.preventAutoHideAsync();
 registerOffline();
 

@@ -47,7 +47,7 @@ export default function Overview() {
                   ? 'Three successes: you are stable at 0 HP.'
                   : 'Roll a d20 each turn: 10 or higher succeeds, a 1 counts twice, a 20 brings you back with 1 HP.'}
             </Text>
-            <Button label="Roll death save" color="#C23B3B" kind="solid" onPress={rollDeathSave} />
+            <Button label="Roll death save" color="#CD5B5B" kind="solid" onPress={rollDeathSave} />
           </View>
         </Section>
       ) : null}

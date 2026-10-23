@@ -33,7 +33,10 @@ export type Sheet = {
   profBonus: number;
   abilities: Record<Ability, AbilityLine>;
   skills: Record<string, SkillLine>;
+  /** HP maximum after exhaustion (halved at level 4). */
   maxHp: number;
+  /** HP maximum before exhaustion; damage is counted from this. */
+  fullMaxHp: number;
   hitDie: number;
   ac: number;
   speed: number;
@@ -219,27 +222,35 @@ export function derive(character: Character): Sheet {
   // --- Attacks ----------------------------------------------------------------------
   const rageBonus = character.play.raging && typeof cs.rageDamageBonus === 'number' ? cs.rageDamageBonus : 0;
   const weapons = equippedItems.filter((e) => e.equipmentCategory === 'weapon' && e.damage);
+  // Martial Arts (monk, no armor or shield): monk weapons and unarmed strikes can use DEX
+  // and the martial arts die. Monk weapons are shortswords and simple melee weapons that
+  // aren't two-handed or heavy.
+  const martialArts = !armor && !shield ? (cs.martialArts as { diceCount: number; diceValue: number } | undefined) : undefined;
   const attacks: Attack[] = weapons.map((w) => {
     const props = new Set(w.properties ?? []);
     const ranged = w.weaponRange === 'Ranged';
-    const ability: Ability = ranged ? 'dex' : props.has('finesse') && mods.dex > mods.str ? 'dex' : 'str';
+    const monkWeapon =
+      martialArts && !ranged && (w.index === 'shortsword' || (w.weaponCategory === 'Simple' && !props.has('two-handed') && !props.has('heavy')));
+    const ability: Ability = ranged ? 'dex' : (props.has('finesse') || monkWeapon) && mods.dex > mods.str ? 'dex' : 'str';
     const proficient = isProficient(proficiencies, w.index);
     let damageMod = mods[ability] + w.magicBonus;
     let toHit = mods[ability] + (proficient ? profBonus : 0) + w.magicBonus;
     if (ranged && fightingStyle('archery')) toHit += 2;
     if (!ranged && !props.has('two-handed') && weapons.length === 1 && fightingStyle('dueling')) damageMod += 2;
     if (!ranged && ability === 'str') damageMod += rageBonus;
+    // A monk weapon rolls the martial arts die instead when that die is bigger.
+    const weaponDie = Number(w.damage!.damageDice.match(/d(\d+)/)?.[1] ?? 0);
+    const dice = monkWeapon && martialArts.diceValue > weaponDie ? `${martialArts.diceCount}d${martialArts.diceValue}` : w.damage!.damageDice;
     return {
       name: w.displayName,
       itemId: w.index,
       toHit,
-      damage: `${w.damage!.damageDice}${signed(damageMod)}`,
+      damage: `${dice}${signed(damageMod)}`,
       damageType: w.damage!.damageType,
       range: w.range?.long ? `${w.range.normal}/${w.range.long} ft` : `${w.range?.normal ?? 5} ft`,
     };
   });
   // Unarmed strike: 1 + STR, or the martial arts die with the better of STR/DEX for monks.
-  const martialArts = cs.martialArts as { diceCount: number; diceValue: number } | undefined;
   const unarmedAbility: Ability = martialArts && mods.dex > mods.str ? 'dex' : 'str';
   const unarmedMod = mods[unarmedAbility] + (unarmedAbility === 'str' ? rageBonus : 0);
   attacks.push({
@@ -293,6 +304,7 @@ export function derive(character: Character): Sheet {
     skills,
     // Exhaustion 4 halves the HP maximum.
     maxHp: effectiveMaxHp(character.play, maxHp),
+    fullMaxHp: maxHp,
     hitDie,
     ac,
     speed,

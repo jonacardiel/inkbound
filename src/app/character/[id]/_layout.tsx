@@ -16,6 +16,8 @@ import { signedNumber } from '@/ui/AbilityMedallion';
 import { Portrait } from '@/ui/Portrait';
 import { fonts, palettes, space } from '@/ui/theme';
 
+export { ErrorScreen as ErrorBoundary } from '@/ui/ErrorScreen';
+
 const TABS = [
   { route: '', title: 'Overview' },
   { route: 'skills', title: 'Skills' },
@@ -58,7 +60,8 @@ export default function SheetLayout() {
   }
   const { character, sheet, color } = s;
   const entry = character.classes[0];
-  const race = character.subrace ? content.subraces.get(character.subrace) : content.races.get(character.race);
+  // find, not get: an unknown id shows as blank text rather than crashing the header.
+  const race = (character.subrace ? content.subraces.find(character.subrace) : undefined) ?? content.races.find(character.race);
   const current = pathname.split('/')[3] ?? '';
   const tabs = TABS.filter((t) => t.route !== 'spells' || sheet.spellcasting);
 
@@ -75,8 +78,8 @@ export default function SheetLayout() {
               {character.name}
             </Text>
             <Text style={styles.sub} numberOfLines={2}>
-              {`${race.name} ${content.classes.get(entry.classId).name} ${entry.level}`}
-              {entry.subclassId ? ` · ${content.subclasses.get(entry.subclassId).name}` : ''}
+              {`${race?.name ?? ''} ${content.classes.find(entry.classId)?.name ?? ''} ${entry.level}`}
+              {entry.subclassId ? ` · ${content.subclasses.find(entry.subclassId)?.name ?? ''}` : ''}
             </Text>
           </View>
           {entry.level < 20 ? (

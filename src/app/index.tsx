@@ -3,7 +3,9 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { content } from '@/content';
+import type { Character } from '@/rules/character';
 import { derive } from '@/rules/derive';
+import { currentHp } from '@/rules/play';
 import { useCharacters, useCharactersHydrated } from '@/state/characters';
 import { useDraft } from '@/state/draft';
 import { ArtCard } from '@/ui/ArtCard';
@@ -54,10 +56,25 @@ export default function RosterScreen() {
         <>
           <View style={styles.grid}>
             {characters.map((c) => {
-              const entry = c.classes[0];
-              const cls = content.classes.get(entry.classId);
-              const race = c.subrace ? content.subraces.get(c.subrace) : content.races.get(c.race);
-              const sheet = derive(c);
+              const card = summary(c);
+              if (!card) {
+                // Data the app can't read (e.g. from a newer version): still reachable for backup or delete.
+                return (
+                  <Pressable
+                    key={c.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${c.name}: this hero's data can't be read. Opens backup and delete options.`}
+                    onPress={() => setMenuFor(c.id)}
+                    onLongPress={() => setMenuFor(c.id)}
+                    style={[styles.damaged, { width: cardWidth }]}>
+                    <Text style={[styles.damagedName, { color: palette.ink }]}>{c.name}</Text>
+                    <Text style={[styles.hint, { color: palette.inkMuted }]}>
+                      {"This hero's data can't be read by this version of the app. Tap to back it up or delete it."}
+                    </Text>
+                  </Pressable>
+                );
+              }
+              const { entry, cls, race, sheet } = card;
               return (
                 <Pressable
                   key={c.id}
@@ -72,7 +89,7 @@ export default function RosterScreen() {
                     id={cls.index}
                     name={c.name}
                     tagline={`${race.name} ${cls.name} · Level ${entry.level}`}
-                    chips={[`HP ${sheet.maxHp - c.play.damage}/${sheet.maxHp}`, `AC ${sheet.ac}`]}
+                    chips={[`HP ${currentHp(c, sheet)}/${sheet.maxHp}`, `AC ${sheet.ac}`]}
                     color={classColors[cls.index]}
                     width={cardWidth}
                   />
@@ -100,7 +117,21 @@ export default function RosterScreen() {
   );
 }
 
+/** What a hero card shows; undefined when the hero's data names something unknown. */
+function summary(c: Character) {
+  try {
+    const entry = c.classes[0];
+    const cls = content.classes.get(entry.classId);
+    const race = (c.subrace ? content.subraces.find(c.subrace) : undefined) ?? content.races.get(c.race);
+    return { entry, cls, race, sheet: derive(c) };
+  } catch {
+    return undefined;
+  }
+}
+
 const styles = StyleSheet.create({
+  damaged: { minHeight: 160, borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#C23B3B', padding: space.lg, gap: space.sm, justifyContent: 'center' },
+  damagedName: { fontFamily: fonts.display, fontSize: 22 },
   screen: { padding: space.lg, gap: space.lg, flexGrow: 1, justifyContent: 'center', maxWidth: 960, width: '100%', alignSelf: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.lg },
   empty: { borderWidth: 1, borderRadius: 6, padding: space.sm },

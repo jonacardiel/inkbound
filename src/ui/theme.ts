@@ -34,21 +34,21 @@ export const palettes: Record<'dark' | 'light', Palette> = {
   },
 };
 
-// One spot color per class. Checked for contrast on the dark table; the class
+// One spot color per class, each at least 4.5:1 on the dark table (small text passes); the class
 // sigil also carries identity so color is never the only cue.
 export const classColors: Record<string, string> = {
   barbarian: '#E0602F', // ember
   bard: '#D2508F', // rose
   cleric: '#E3B43C', // radiant gold
   druid: '#6DAA45', // leaf green
-  fighter: '#C23B3B', // banner crimson
+  fighter: '#CD5B5B', // banner crimson
   monk: '#2FA89A', // jade ki
   paladin: '#4C93E6', // azure
   ranger: '#9A8A3A', // moss olive
   rogue: '#8C8FA3', // shadow pewter
   sorcerer: '#F07A4A', // draconic flame
-  warlock: '#9A5DD6', // eldritch violet
-  wizard: '#3F63D9', // sapphire
+  warlock: '#9E63D8', // eldritch violet
+  wizard: '#5B79DE', // sapphire
 };
 
 export const rarityColors: Record<string, string> = {

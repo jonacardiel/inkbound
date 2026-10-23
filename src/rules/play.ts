@@ -6,16 +6,34 @@ import { derive, type Sheet } from './derive';
 
 const withPlay = (c: Character, play: Partial<PlayState>): Character => ({ ...c, play: { ...c.play, ...play } });
 
+/**
+ * Damage is counted from the full HP maximum. Exhaustion 4 halves the maximum,
+ * and current HP never goes above the (possibly halved) maximum.
+ */
 export function currentHp(c: Character, sheet: Sheet = derive(c)): number {
-  return Math.max(0, sheet.maxHp - c.play.damage);
+  return Math.max(0, Math.min(sheet.fullMaxHp - c.play.damage, sheet.maxHp));
+}
+
+/** Stores a new current HP as damage taken from the full maximum. */
+const withHp = (c: Character, sheet: Sheet, hp: number, play: Partial<PlayState> = {}) => withPlay(c, { ...play, damage: sheet.fullMaxHp - hp });
+
+/** Dropping to 0 HP: unconscious, rage ends and concentration is lost. */
+function knockOut(c: Character): Character {
+  return withPlay(c, {
+    conditions: c.play.conditions.includes('unconscious') ? c.play.conditions : [...c.play.conditions, 'unconscious'],
+    raging: false,
+    concentration: undefined,
+  });
 }
 
 export type DamageResult = {
   character: Character;
   /** Remaining damage at 0 HP was at least max HP (SRD "Instant Death"). */
   instantDeath: boolean;
-  /** CON save DC to keep concentrating, when concentrating. */
+  /** CON save DC to keep concentrating, when concentrating (and still standing). */
   concentrationDc?: number;
+  /** The hit dropped the character to 0 HP: now unconscious. */
+  knockedOut?: { rageEnded: boolean; concentrationLost?: string };
 };
 
 /** Temp HP absorbs damage first; HP can't drop below 0. */
@@ -25,19 +43,26 @@ export function applyDamage(c: Character, amount: number): DamageResult {
   const rest = amount - absorbed;
   const hp = currentHp(c, sheet);
   const overflow = rest - hp;
-  const damage = Math.min(sheet.maxHp, c.play.damage + rest);
+  const newHp = Math.max(0, hp - rest);
+  const hit = withHp(c, sheet, newHp, { tempHp: c.play.tempHp - absorbed });
+  const downed = hp > 0 && newHp === 0;
   return {
-    character: withPlay(c, { tempHp: c.play.tempHp - absorbed, damage }),
+    character: downed ? knockOut(hit) : hit,
     instantDeath: overflow >= sheet.maxHp,
-    concentrationDc: c.play.concentration && amount > 0 ? Math.max(10, Math.floor(amount / 2)) : undefined,
+    concentrationDc: c.play.concentration && amount > 0 && !downed ? Math.max(10, Math.floor(amount / 2)) : undefined,
+    knockedOut: downed ? { rageEnded: Boolean(c.play.raging), concentrationLost: c.play.concentration } : undefined,
   };
 }
 
-/** Healing from 0 HP also clears death saves. */
+/** Healing from 0 HP also clears death saves and wakes the character up. */
 export function heal(c: Character, amount: number): Character {
-  return withPlay(c, {
-    damage: Math.max(0, c.play.damage - amount),
+  const sheet = derive(c);
+  const hp = currentHp(c, sheet);
+  const newHp = Math.min(sheet.maxHp, hp + Math.max(0, amount));
+  const wakes = hp === 0 && newHp > 0;
+  return withHp(c, sheet, newHp, {
     deathSaves: amount > 0 ? { successes: 0, failures: 0 } : c.play.deathSaves,
+    conditions: wakes ? c.play.conditions.filter((x) => x !== 'unconscious') : c.play.conditions,
   });
 }
 
@@ -128,7 +153,8 @@ export type DeathSaveOutcome = 'ongoing' | 'stable' | 'dead' | 'revived';
 export function deathSave(c: Character, d20: number): { character: Character; outcome: DeathSaveOutcome } {
   if (d20 === 20) {
     const sheet = derive(c);
-    return { character: withPlay(c, { damage: sheet.maxHp - 1, deathSaves: { successes: 0, failures: 0 } }), outcome: 'revived' };
+    const revived = withHp(c, sheet, 1, { deathSaves: { successes: 0, failures: 0 }, conditions: c.play.conditions.filter((x) => x !== 'unconscious') });
+    return { character: revived, outcome: 'revived' };
   }
   const { successes, failures } = c.play.deathSaves;
   const next = d20 === 1 ? { successes, failures: failures + 2 } : d20 >= 10 ? { successes: successes + 1, failures } : { successes, failures: failures + 1 };
@@ -141,8 +167,15 @@ export function toggleCondition(c: Character, condition: string): Character {
   return withPlay(c, { conditions: has ? c.play.conditions.filter((x) => x !== condition) : [...c.play.conditions, condition] });
 }
 
+/**
+ * Exhaustion 4 halves the HP maximum, which also lowers current HP to the new
+ * maximum. Removing the exhaustion raises the maximum but not current HP.
+ */
 export function setExhaustion(c: Character, level: number): Character {
-  return withPlay(c, { exhaustion: Math.max(0, Math.min(6, level)) });
+  const hp = currentHp(c);
+  const next = withPlay(c, { exhaustion: Math.max(0, Math.min(6, level)) });
+  const sheet = derive(next);
+  return withHp(next, sheet, Math.min(hp, sheet.maxHp));
 }
 
 export function setConcentration(c: Character, spellId?: string): Character {

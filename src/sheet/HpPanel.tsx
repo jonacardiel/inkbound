@@ -63,7 +63,18 @@ function HpPad({ visible, onClose }: { visible: boolean; onClose: () => void }) 
     if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     const notes: string[] = [];
     if (result.instantDeath) notes.push('Massive damage: the remaining damage equals your hit point maximum. That is instant death.');
-    else if (currentHp(result.character) === 0) notes.push('You drop to 0 HP and fall unconscious. Start making death saving throws.');
+    else if (result.knockedOut) {
+      const lost = result.knockedOut.concentrationLost;
+      notes.push(
+        [
+          'You drop to 0 HP and fall unconscious (added to your conditions). Start making death saving throws.',
+          result.knockedOut.rageEnded ? 'Your rage ends.' : '',
+          lost ? `You lose concentration on ${content.spells.find(lost)?.name ?? 'your spell'}.` : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      );
+    } else if (currentHp(result.character) === 0) notes.push('You are at 0 HP. Damage while down counts as a failed death saving throw.');
     if (result.concentrationDc) {
       const spell = content.spells.find(s.character.play.concentration!)?.name ?? 'your spell';
       notes.push(`Concentration: make a DC ${result.concentrationDc} Constitution save to keep ${spell}.`);
