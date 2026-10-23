@@ -25,8 +25,9 @@ function choiceIds(choice: SrdChoice): string[] {
 
 describe('SRD content', () => {
   test('has the full SRD 5.1 roster', () => {
-    expect(content.races.all).toHaveLength(9);
-    expect(content.subraces.all).toHaveLength(4);
+    // SRD 5.1's 9 races and 4 subraces, plus SRD 5.2 species and lineages (see species.test.ts).
+    expect(content.races.all).toHaveLength(11);
+    expect(content.subraces.all).toHaveLength(10);
     expect(content.classes.all.map((c) => c.index).sort()).toEqual(CLASSES);
     expect(content.subclasses.all).toHaveLength(12);
     // SRD 5.1 has one background; the rest are adapted/original (see backgrounds.test.ts).

@@ -67,6 +67,8 @@ function fill(d: Draft, choice: Choice): Draft {
     .filter((id) => !taken.has(id) && !known.has(id) && !(sheet?.proficiencies.has(id) && id.startsWith('skill-')))
     // Never spend an ASI-style pick on a feat by default.
     .filter((id) => !content.feats.find(id))
+    // A flexible +1 must go to a different ability than the +2 picked in this same pass.
+    .filter((id) => !(choice.id.endsWith(':flexible:plus1') && d.choices[choice.id.replace(/plus1$/, 'plus2')]?.includes(id)))
     .sort((x, y) => scoreOf(x, order, d.classId) - scoreOf(y, order, d.classId));
   const picks = [...taken, ...candidates].slice(0, choice.count);
   return { ...d, choices: { ...d.choices, [choice.id]: picks } };

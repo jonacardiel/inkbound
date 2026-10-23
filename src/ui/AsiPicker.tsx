@@ -65,6 +65,9 @@ export function AsiPicker({ choice, value, onChange, scores, color }: { choice: 
             return (
               <Pressable key={id} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => onChange(on ? [] : [id])} style={[styles.feat, on && { borderColor: color }]}>
                 <Text style={styles.featName}>{feat.name}</Text>
+                {feat.category || feat.prerequisite ? (
+                  <Text style={[styles.featMeta, { color }]}>{[feat.category, feat.prerequisite && `Requires: ${feat.prerequisite}`].filter(Boolean).join(' · ')}</Text>
+                ) : null}
                 <Text style={styles.hint} numberOfLines={3}>
                   {feat.desc.join(' ')}
                 </Text>
@@ -79,6 +82,7 @@ export function AsiPicker({ choice, value, onChange, scores, color }: { choice: 
 }
 
 const styles = StyleSheet.create({
+  featMeta: { fontFamily: fonts.bodyBold, fontSize: 12 },
   header: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   label: { flex: 1, fontFamily: fonts.display, fontSize: 19, color: palettes.dark.ink },
   counter: { fontFamily: fonts.bodyBold, fontSize: 13 },

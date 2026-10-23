@@ -1,7 +1,8 @@
 // Computes the full character sheet from a stored Character. Pure: no React, no I/O.
-import { ABILITIES, classLevel, content, subclassLevel, type Ability, type Equipment, type Level } from '@/content';
+import { ABILITIES, classLevel, content, subclassLevel, type Ability, type Equipment, type Level, type Race, type Subrace } from '@/content';
 
 import type { Character } from './character';
+import { featPickId, takenFeats } from './feats';
 import { ITEM_EFFECTS, type ItemEffect } from './magicItems';
 import { resourcesFor, type Resource } from './resources';
 import { effectiveMaxHp, effectiveSpeed, passiveScore } from './rollEffects';
@@ -45,6 +46,8 @@ export type Sheet = {
   proficiencies: Set<string>;
   features: string[];
   traits: string[];
+  /** Feats taken at Ability Score Improvements. */
+  feats: string[];
   resources: Resource[];
   attacks: Attack[];
   attacksPerAction: number;
@@ -82,6 +85,11 @@ export function isProficient(proficiencies: Set<string>, id: string): boolean {
   return false;
 }
 
+/** A race's traits with its lineage applied (a lineage can replace race traits, e.g. Drow darkvision). */
+export function traitsOf(race: Race, subrace?: Subrace): string[] {
+  return [...race.traits.filter((t) => !subrace?.replacesTraits?.includes(t)), ...(subrace?.racialTraits ?? [])];
+}
+
 export function derive(character: Character): Sheet {
   const entry = character.classes[0];
   if (!entry) throw new Error('Character has no class');
@@ -103,14 +111,25 @@ export function derive(character: Character): Sheet {
     classLevel(cls.index, l).features.forEach((f) => features.add(f));
     if (entry.subclassId) subclassLevel(entry.subclassId, l)?.features.forEach((f) => features.add(f));
   }
-  const traits = new Set([...race.traits, ...(subrace?.racialTraits ?? [])]);
+  const traits = new Set(traitsOf(race, subrace));
   const has = (id: string) => features.has(id);
   const choiceValues = new Set(Object.values(choices).flat());
+  // Feats taken at ASIs, and each one's picks.
+  const taken = takenFeats(character);
+  const feats = new Set(taken.map((t) => t.featId));
+  const featPick = (featId: string, key: string) =>
+    taken.filter((t) => t.featId === featId).flatMap((t) => choices[featPickId(t.asiChoiceId, key)] ?? []);
 
   // --- Ability scores ---------------------------------------------------------
   const scores = { ...character.baseScores };
   for (const b of [...race.abilityBonuses, ...(subrace?.abilityBonuses ?? [])]) scores[b.abilityScore] += b.bonus;
   for (const a of chosen((k) => k.endsWith(':abilityBonusOptions'))) scores[a as Ability] += 1;
+  for (const a of chosen((k) => k.endsWith(':flexible:plus2'))) scores[a as Ability] += 2;
+  // The +1 must differ from the +2; a stale matching pick is ignored until re-picked.
+  const plus2 = chosen((k) => k.endsWith(':flexible:plus2'));
+  for (const a of chosen((k) => k.endsWith(':flexible:plus1'))) if (!plus2.includes(a)) scores[a as Ability] += 1;
+  // Steeled and Keen-Eyed: +1 to the chosen ability.
+  for (const a of chosen((k) => k.startsWith('feat:') && k.endsWith(':ability'))) scores[a as Ability] += 1;
   for (const a of chosen((k) => k.startsWith('asi:'))) if (a in scores) scores[a as Ability] += 1;
   for (const a of ABILITIES) scores[a] = Math.min(scores[a], 20);
   const itemEffects: ItemEffect[] = character.inventory
@@ -124,7 +143,7 @@ export function derive(character: Character): Sheet {
 
   const abilities = Object.fromEntries(
     ABILITIES.map((a) => {
-      const saveProficient = cls.savingThrows.includes(a);
+      const saveProficient = cls.savingThrows.includes(a) || featPick('steeled', 'ability').includes(a);
       return [a, { score: scores[a], mod: mods[a], saveProficient, save: mods[a] + (saveProficient ? profBonus : 0) + itemSaveBonus }];
     }),
   ) as Record<Ability, AbilityLine>;
@@ -137,6 +156,7 @@ export function derive(character: Character): Sheet {
     ...(background?.startingProficiencies ?? []),
     // Every proficiency pick: class and race skills, background tools, custom-background skills.
     ...chosen((k) => k.includes('proficiencyChoices') || k === 'feature:bonus-proficiencies:skills'),
+    ...featPick('skilled', 'proficiencies'),
     // Life domain: "you gain proficiency with heavy armor".
     ...(has('bonus-proficiency') ? ['heavy-armor'] : []),
   ]);
@@ -166,6 +186,7 @@ export function derive(character: Character): Sheet {
   }
   if (traits.has('dwarven-toughness')) maxHp += level;
   if (has('draconic-resilience')) maxHp += level;
+  if (feats.has('hardy')) maxHp += 2 * level;
 
   // --- Armor class ----------------------------------------------------------------
   // Equipped gear, with generic magic items ("Armor, +1", "Weapon, +2") resolved to their base item.
@@ -182,7 +203,8 @@ export function derive(character: Character): Sheet {
     });
   const armor = equippedItems.find((e) => e.armorCategory && e.armorCategory !== 'Shield');
   const shield = equippedItems.some((e) => e.armorCategory === 'Shield');
-  const fightingStyle = (style: string) => [...choiceValues].some((v) => v.endsWith(`fighting-style-${style}`));
+  // From the class feature, or from a Fighting Style feat (`style-archery`...).
+  const fightingStyle = (style: string) => [...choiceValues].some((v) => v.endsWith(`fighting-style-${style}`) || v === `style-${style}`);
 
   let ac: number;
   if (armor?.armorClass) {
@@ -201,23 +223,24 @@ export function derive(character: Character): Sheet {
   }
 
   // --- Speed ----------------------------------------------------------------------
-  let speed = race.speed;
+  let speed = subrace?.speed ?? race.speed;
   const heavy = armor?.armorCategory === 'Heavy';
   if (heavy && (armor.strMinimum ?? 0) > scores.str && race.index !== 'dwarf') speed -= 10;
   const cs = levelRow.classSpecific ?? {};
   if (typeof cs.unarmoredMovement === 'number' && !armor && !shield) speed += cs.unarmoredMovement;
   if (has('fast-movement') && !heavy) speed += 10;
+  if (feats.has('fleet-footed')) speed += 10;
   // Grappled, restrained or unable to move: 0. Exhaustion 2 halves it, 5 makes it 0.
   speed = effectiveSpeed(character.play, speed);
 
   // --- Initiative and senses --------------------------------------------------------
   let initiative = mods.dex;
   // Alert (SRD 5.2 origin feat): add your proficiency bonus to Initiative.
-  if (background?.originFeat === 'alert') initiative += profBonus;
+  if (background?.originFeat === 'alert' || feats.has('alert')) initiative += profBonus;
   else if (jackOfAllTrades) initiative += Math.floor(profBonus / 2);
   else if (remarkableAthlete) initiative += Math.ceil(profBonus / 2);
   // Disadvantage on checks (Poisoned, Exhaustion...) is -5 to passive scores; advantage +5.
-  const passivePerception = passiveScore(character.play, 'wis', skills['skill-perception'].bonus);
+  const passivePerception = passiveScore(character.play, 'wis', skills['skill-perception'].bonus) + (feats.has('keen-eyed') ? 5 : 0);
 
   // --- Attacks ----------------------------------------------------------------------
   const rageBonus = character.play.raging && typeof cs.rageDamageBonus === 'number' ? cs.rageDamageBonus : 0;
@@ -238,6 +261,13 @@ export function derive(character: Character): Sheet {
     if (ranged && fightingStyle('archery')) toHit += 2;
     if (!ranged && !props.has('two-handed') && weapons.length === 1 && fightingStyle('dueling')) damageMod += 2;
     if (!ranged && ability === 'str') damageMod += rageBonus;
+    // Deadeye (ranged) / Heavy Hitter (heavy melee): -5 to hit, +10 damage, when toggled on.
+    const powerAttack =
+      character.play.powerAttack && proficient && ((ranged && feats.has('deadeye')) || (!ranged && props.has('heavy') && feats.has('heavy-hitter')));
+    if (powerAttack) {
+      toHit -= 5;
+      damageMod += 10;
+    }
     // A monk weapon rolls the martial arts die instead when that die is bigger.
     const weaponDie = Number(w.damage!.damageDice.match(/d(\d+)/)?.[1] ?? 0);
     const dice = monkWeapon && martialArts.diceValue > weaponDie ? `${martialArts.diceCount}d${martialArts.diceValue}` : w.damage!.damageDice;
@@ -250,6 +280,15 @@ export function derive(character: Character): Sheet {
       range: w.range?.long ? `${w.range.normal}/${w.range.long} ft` : `${w.range?.normal ?? 5} ft`,
     };
   });
+  // Haft Fighter: a bonus-action strike with the other end of a glaive, halberd, quarterstaff or spear.
+  if (feats.has('haft-fighter')) {
+    for (const w of weapons.filter((w) => ['glaive', 'halberd', 'quarterstaff', 'spear'].includes(w.index))) {
+      const main = attacks.find((a) => a.itemId === w.index)!;
+      const mod = Number(main.damage.match(/[+-]\d+$/)?.[0] ?? 0);
+      attacks.push({ ...main, name: `${w.displayName} (haft, bonus action)`, damage: `1d4${signed(mod)}`, damageType: 'bludgeoning' });
+    }
+  }
+
   // Unarmed strike: 1 + STR, or the martial arts die with the better of STR/DEX for monks.
   const unarmedAbility: Ability = martialArts && mods.dex > mods.str ? 'dex' : 'str';
   const unarmedMod = mods[unarmedAbility] + (unarmedAbility === 'str' ? rageBonus : 0);
@@ -313,7 +352,8 @@ export function derive(character: Character): Sheet {
     proficiencies,
     features: [...features],
     traits: [...traits],
-    resources: resourcesFor({ classId: cls.index, level, features, traits, mods, classSpecific: cs }),
+    feats: [...feats],
+    resources: resourcesFor({ classId: cls.index, level, features, traits, feats, profBonus, mods, classSpecific: cs }),
     attacks,
     attacksPerAction: 1 + extraAttacks,
     sneakAttack: sneak ? `${sneak.diceCount}d${sneak.diceValue}` : undefined,

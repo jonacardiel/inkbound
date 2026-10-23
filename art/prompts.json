@@ -63,6 +63,20 @@
     "prompt": "A 19th-century wood-engraving illustration in the manner of Gustave Doré: dense, confident cross-hatching in black ink on warm aged paper, dramatic chiaroscuro and an epic sense of scale. A horned tiefling with a long tail, conjuring a flame in one palm in a shadowed alley. The figure is caught in an explosive heroic pose, with cloth and hair swirling in motion, seen from a low heroic camera angle and full of primal energy. The whole image is monochrome ink except for one luminous spot color, hellfire red, which appears only on the glowing eyes and the flame held in the palm. Centered composition with a strong, readable silhouette against a softly vignetted paper background. The page is clean and unmarked apart from the illustration itself: it is purely pictorial, with no writing of any kind anywhere, no signature, no caption, no title and no labels."
   },
   {
+    "id": "goliath",
+    "kind": "races",
+    "tier": 1,
+    "aspect": "3:4",
+    "prompt": "A 19th-century wood-engraving illustration in the manner of Gustave Doré: dense, confident cross-hatching in black ink on warm aged paper, dramatic chiaroscuro and an epic sense of scale. A towering goliath with grey stone-patterned skin climbing a wind-whipped mountain ridge, frost trailing from a raised fist. The figure is caught in an explosive heroic pose, with cloth and hair swirling in motion, seen from a low heroic camera angle and full of primal energy. The whole image is monochrome ink except for one luminous spot color, glacier blue, which appears only on the frost swirling around the raised fist. Centered composition with a strong, readable silhouette against a softly vignetted paper background. The page is clean and unmarked apart from the illustration itself: it is purely pictorial, with no writing of any kind anywhere, no signature, no caption, no title and no labels."
+  },
+  {
+    "id": "orc",
+    "kind": "races",
+    "tier": 1,
+    "aspect": "3:4",
+    "prompt": "A 19th-century wood-engraving illustration in the manner of Gustave Doré: dense, confident cross-hatching in black ink on warm aged paper, dramatic chiaroscuro and an epic sense of scale. A broad-shouldered orc with tusks charging up a hillside at dawn, axe raised, cloak streaming behind. The figure is caught in an explosive heroic pose, with cloth and hair swirling in motion, seen from a low heroic camera angle and full of primal energy. The whole image is monochrome ink except for one luminous spot color, ember orange, which appears only on the campfire light on the face and the axe blade. Centered composition with a strong, readable silhouette against a softly vignetted paper background. The page is clean and unmarked apart from the illustration itself: it is purely pictorial, with no writing of any kind anywhere, no signature, no caption, no title and no labels."
+  },
+  {
     "id": "barbarian",
     "kind": "classes",
     "tier": 1,
@@ -957,6 +971,62 @@
     "tier": 2,
     "aspect": "3:4",
     "prompt": "A 19th-century wood-engraving illustration in the manner of Gustave Doré: dense, confident cross-hatching in black ink on warm aged paper, dramatic chiaroscuro and an epic sense of scale. A head-and-shoulders portrait of a tiefling, a thoughtful scholar with a calm, wry smile, facing three-quarters toward the viewer. The whole image is monochrome black ink on paper. Centered composition with a strong, readable silhouette against a softly vignetted paper background. The page is clean and unmarked apart from the illustration itself: it is purely pictorial, with no writing of any kind anywhere, no signature, no caption, no title and no labels."
+  },
+  {
+    "id": "goliath-1",
+    "kind": "portraits",
+    "tier": 2,
+    "aspect": "3:4",
+    "prompt": "A 19th-century wood-engraving illustration in the manner of Gustave Doré: dense, confident cross-hatching in black ink on warm aged paper, dramatic chiaroscuro and an epic sense of scale. A head-and-shoulders portrait of a goliath, a young woman with a determined expression, facing three-quarters toward the viewer. The whole image is monochrome black ink on paper. Centered composition with a strong, readable silhouette against a softly vignetted paper background. The page is clean and unmarked apart from the illustration itself: it is purely pictorial, with no writing of any kind anywhere, no signature, no caption, no title and no labels."
+  },
+  {
+    "id": "goliath-2",
+    "kind": "portraits",
+    "tier": 2,
+    "aspect": "3:4",
+    "prompt": "A 19th-century wood-engraving illustration in the manner of Gustave Doré: dense, confident cross-hatching in black ink on warm aged paper, dramatic chiaroscuro and an epic sense of scale. A head-and-shoulders portrait of a goliath, a weathered older man with a knowing look, facing three-quarters toward the viewer. The whole image is monochrome black ink on paper. Centered composition with a strong, readable silhouette against a softly vignetted paper background. The page is clean and unmarked apart from the illustration itself: it is purely pictorial, with no writing of any kind anywhere, no signature, no caption, no title and no labels."
+  },
+  {
+    "id": "goliath-3",
+    "kind": "portraits",
+    "tier": 2,
+    "aspect": "3:4",
+    "prompt": "A 19th-century wood-engraving illustration in the manner of Gustave Doré: dense, confident cross-hatching in black ink on warm aged paper, dramatic chiaroscuro and an epic sense of scale. A head-and-shoulders portrait of a goliath, a battle-scarred veteran with a fierce stare, facing three-quarters toward the viewer. The whole image is monochrome black ink on paper. Centered composition with a strong, readable silhouette against a softly vignetted paper background. The page is clean and unmarked apart from the illustration itself: it is purely pictorial, with no writing of any kind anywhere, no signature, no caption, no title and no labels."
+  },
+  {
+    "id": "goliath-4",
+    "kind": "portraits",
+    "tier": 2,
+    "aspect": "3:4",
+    "prompt": "A 19th-century wood-engraving illustration in the manner of Gustave Doré: dense, confident cross-hatching in black ink on warm aged paper, dramatic chiaroscuro and an epic sense of scale. A head-and-shoulders portrait of a goliath, a thoughtful scholar with a calm, wry smile, facing three-quarters toward the viewer. The whole image is monochrome black ink on paper. Centered composition with a strong, readable silhouette against a softly vignetted paper background. The page is clean and unmarked apart from the illustration itself: it is purely pictorial, with no writing of any kind anywhere, no signature, no caption, no title and no labels."
+  },
+  {
+    "id": "orc-1",
+    "kind": "portraits",
+    "tier": 2,
+    "aspect": "3:4",
+    "prompt": "A 19th-century wood-engraving illustration in the manner of Gustave Doré: dense, confident cross-hatching in black ink on warm aged paper, dramatic chiaroscuro and an epic sense of scale. A head-and-shoulders portrait of a orc, a young woman with a determined expression, facing three-quarters toward the viewer. The whole image is monochrome black ink on paper. Centered composition with a strong, readable silhouette against a softly vignetted paper background. The page is clean and unmarked apart from the illustration itself: it is purely pictorial, with no writing of any kind anywhere, no signature, no caption, no title and no labels."
+  },
+  {
+    "id": "orc-2",
+    "kind": "portraits",
+    "tier": 2,
+    "aspect": "3:4",
+    "prompt": "A 19th-century wood-engraving illustration in the manner of Gustave Doré: dense, confident cross-hatching in black ink on warm aged paper, dramatic chiaroscuro and an epic sense of scale. A head-and-shoulders portrait of a orc, a weathered older man with a knowing look, facing three-quarters toward the viewer. The whole image is monochrome black ink on paper. Centered composition with a strong, readable silhouette against a softly vignetted paper background. The page is clean and unmarked apart from the illustration itself: it is purely pictorial, with no writing of any kind anywhere, no signature, no caption, no title and no labels."
+  },
+  {
+    "id": "orc-3",
+    "kind": "portraits",
+    "tier": 2,
+    "aspect": "3:4",
+    "prompt": "A 19th-century wood-engraving illustration in the manner of Gustave Doré: dense, confident cross-hatching in black ink on warm aged paper, dramatic chiaroscuro and an epic sense of scale. A head-and-shoulders portrait of a orc, a battle-scarred veteran with a fierce stare, facing three-quarters toward the viewer. The whole image is monochrome black ink on paper. Centered composition with a strong, readable silhouette against a softly vignetted paper background. The page is clean and unmarked apart from the illustration itself: it is purely pictorial, with no writing of any kind anywhere, no signature, no caption, no title and no labels."
+  },
+  {
+    "id": "orc-4",
+    "kind": "portraits",
+    "tier": 2,
+    "aspect": "3:4",
+    "prompt": "A 19th-century wood-engraving illustration in the manner of Gustave Doré: dense, confident cross-hatching in black ink on warm aged paper, dramatic chiaroscuro and an epic sense of scale. A head-and-shoulders portrait of a orc, a thoughtful scholar with a calm, wry smile, facing three-quarters toward the viewer. The whole image is monochrome black ink on paper. Centered composition with a strong, readable silhouette against a softly vignetted paper background. The page is clean and unmarked apart from the illustration itself: it is purely pictorial, with no writing of any kind anywhere, no signature, no caption, no title and no labels."
   },
   {
     "id": "berserker",

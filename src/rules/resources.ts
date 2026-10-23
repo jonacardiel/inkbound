@@ -9,6 +9,8 @@ export type ResourceContext = {
   level: number;
   features: Set<string>;
   traits: Set<string>;
+  feats: Set<string>;
+  profBonus: number;
   mods: Record<Ability, number>;
   classSpecific: Level['classSpecific'];
 };
@@ -49,6 +51,12 @@ export function resourcesFor(ctx: ResourceContext): Resource[] {
   // Racial
   if (t.has('breath-weapon')) add('breath-weapon', 'Breath Weapon', 1, 'short');
   if (t.has('relentless-endurance')) add('relentless-endurance', 'Relentless Endurance', 1, 'long');
+  if (t.has('giant-ancestry')) add('giant-ancestry', 'Giant Ancestry', ctx.profBonus, 'long');
+  if (t.has('large-form') && level >= 5) add('large-form', 'Large Form', 1, 'long');
+  if (t.has('adrenaline-rush')) add('adrenaline-rush', 'Adrenaline Rush', ctx.profBonus, 'short');
+  if (t.has('forest-gnome-magic')) add('speak-with-animals', 'Speak with Animals (free casts)', ctx.profBonus, 'long');
+  // Feats
+  if (ctx.feats.has('fortunes-favor')) add('fortune-points', "Fortune Points (Fortune's Favor)", 3, 'long');
 
   return out;
 }

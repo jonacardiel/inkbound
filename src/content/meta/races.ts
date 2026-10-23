@@ -49,9 +49,19 @@ export const raceMeta: Record<string, RaceMeta> = {
     artSubject: 'A muscular half-orc with tusks, war paint and a greataxe, standing unbowed in a storm',
   },
   tiefling: {
-    tagline: 'Infernal heritage and a stare that makes people step back.',
+    tagline: 'Fiendish heritage and a stare that makes people step back.',
     spot: { color: '#D94A3A', colorName: 'hellfire red', element: 'the glowing eyes and the flame held in the palm' },
     artSubject: 'A horned tiefling with a long tail, conjuring a flame in one palm in a shadowed alley',
+  },
+  goliath: {
+    tagline: 'Giant-blooded mountain folk who measure themselves against the peaks.',
+    spot: { color: '#7FB3D9', colorName: 'glacier blue', element: 'the frost swirling around the raised fist' },
+    artSubject: 'A towering goliath with grey stone-patterned skin climbing a wind-whipped mountain ridge, frost trailing from a raised fist',
+  },
+  orc: {
+    tagline: 'Tireless, fierce and hard to put down. Running on pure adrenaline.',
+    spot: { color: '#D9822B', colorName: 'ember orange', element: 'the campfire light on the face and the axe blade' },
+    artSubject: 'A broad-shouldered orc with tusks charging up a hillside at dawn, axe raised, cloak streaming behind',
   },
 };
 

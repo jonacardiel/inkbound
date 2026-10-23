@@ -89,5 +89,7 @@
   "backgrounds/gutter-runner": 1,
   "backgrounds/guild-crafter": 1,
   "backgrounds/wildlander": 1,
-  "backgrounds/swindler": 1
+  "backgrounds/swindler": 1,
+  "races/goliath": 1,
+  "races/orc": 1
 }

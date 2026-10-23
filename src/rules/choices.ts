@@ -25,7 +25,8 @@ import {
 } from '@/content';
 
 import type { Character } from './character';
-import { derive } from './derive';
+import { derive, traitsOf } from './derive';
+import { featAllowed, featPickId, featPicks, takenFeats } from './feats';
 
 export type CreatorStep = 'race' | 'class' | 'abilities' | 'background' | 'skills' | 'equipment' | 'spells';
 export type ChoiceView = 'artCard' | 'itemCard' | 'spellCard' | 'tile' | 'chip';
@@ -148,6 +149,9 @@ function equipmentChoice(id: string, srd: SrdChoice): Choice {
 /** Every choice that applies to this character at its current level, resolved or not. */
 export function allChoices(character: Character, opts: Opts = {}): Choice[] {
   const out: Choice[] = [];
+  // The derived sheet, computed once on first use (feat prerequisites and spells need it).
+  let sheetCache: ReturnType<typeof derive> | undefined;
+  const featSheet = () => (sheetCache ??= derive(character));
   const race = content.races.get(character.race);
   const entry = character.classes[0];
 
@@ -155,11 +159,18 @@ export function allChoices(character: Character, opts: Opts = {}): Choice[] {
   if (race.subraces.length) {
     out.push({ id: 'subrace', step: 'race', view: 'artCard', level: 1, label: `Choose your ${race.name} lineage`, count: 1, options: race.subraces.map((id) => ({ id })) });
   }
+  if (race.flexibleBonus) {
+    // SRD 5.2 species in 2014 rules: +2 to one ability and +1 to a different one.
+    const plus2 = character.choices[`race:${race.index}:flexible:plus2`]?.[0];
+    const abilities = ABILITIES.map((a) => ({ id: a }));
+    out.push({ id: `race:${race.index}:flexible:plus2`, step: 'abilities', view: 'chip', level: 1, label: 'Increase one ability score by 2', count: 1, options: abilities });
+    out.push({ id: `race:${race.index}:flexible:plus1`, step: 'abilities', view: 'chip', level: 1, label: 'Increase a different ability score by 1', count: 1, options: abilities.filter((o) => o.id !== plus2) });
+  }
   if (race.abilityBonusOptions) out.push(fromSrd(`race:${race.index}:abilityBonusOptions`, race.abilityBonusOptions, 'abilities', 'chip', 1, 'Increase two ability scores by 1'));
   if (race.languageOptions) out.push(fromSrd(`race:${race.index}:languageOptions`, race.languageOptions, 'background', 'chip', 1, 'Choose an extra language'));
 
   const subrace = character.subrace ? content.subraces.find(character.subrace) : undefined;
-  for (const traitId of [...race.traits, ...(subrace?.racialTraits ?? [])]) {
+  for (const traitId of traitsOf(race, subrace)) {
     const trait = content.traits.find(traitId);
     if (!trait) continue;
     if (trait.proficiencyChoices) out.push(fromSrd(`trait:${trait.index}:proficiencyChoices`, trait.proficiencyChoices, trait.proficiencyChoices.type === 'proficiencies' && optionsOf(trait.proficiencyChoices).every((o) => o.id.startsWith('skill-')) ? 'skills' : 'background', 'tile', 1, trait.name));
@@ -249,14 +260,33 @@ export function allChoices(character: Character, opts: Opts = {}): Choice[] {
         level,
         label: 'Ability Score Improvement: +2 to one ability, +1 to two, or a feat',
         count: 2,
-        options: [...ABILITIES.map((a) => ({ id: a })), ...content.feats.all.map((f) => ({ id: f.index }))],
+        options: [
+          ...ABILITIES.map((a) => ({ id: a })),
+          ...content.feats.all.filter((f) => featAllowed(f.index, character, featSheet(), `asi:${cls.index}:${level}`)).map((f) => ({ id: f.index })),
+        ],
       });
     }
     previousAsi = asiTotal;
   }
 
+  // Feats taken at an ASI, and the picks they need (Magic Initiate's spells, Skilled's proficiencies...).
+  for (const { asiChoiceId, featId } of takenFeats(character)) {
+    const level = Number(asiChoiceId.split(':')[2]) || 1;
+    for (const pick of featPicks(featId, (key) => character.choices[featPickId(asiChoiceId, key)] ?? [])) {
+      out.push({
+        id: featPickId(asiChoiceId, pick.key),
+        step: 'abilities',
+        view: pick.view,
+        level,
+        label: pick.label,
+        count: pick.count,
+        options: pick.options.map((id) => ({ id })),
+      });
+    }
+  }
+
   // Spells
-  const sheet = derive(character);
+  const sheet = featSheet();
   const sc = sheet.spellcasting;
   if (sc) {
     const maxSpellLevel = sc.pactSlots ? sc.pactSlots.level : sc.slots.reduce((hi, n, i) => (n > 0 ? i + 1 : hi), 0);
@@ -275,6 +305,8 @@ export function pendingChoices(character: Character, opts: Opts = {}): Choice[] 
     if (c.id === 'subrace') return !character.subrace;
     if (c.id === 'subclass') return !character.classes[0]?.subclassId;
     const picked = character.choices[c.id] ?? [];
+    // A flexible +1 that now matches the +2 (the +2 was changed) must be picked again.
+    if (c.id.endsWith(':flexible:plus1')) return !picked.some((id) => c.options.some((o) => o.id === id));
     // An ASI taken as a feat is a single pick.
     if (c.id.startsWith('asi:') && picked.some((id) => content.feats.find(id))) return false;
     return picked.length < c.count;

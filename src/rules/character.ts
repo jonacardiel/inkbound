@@ -62,6 +62,8 @@ export type PlayState = {
   preparedSpells: string[];
   /** Rage and other toggles that change derived numbers. */
   raging?: boolean;
+  /** Deadeye / Heavy Hitter: take -5 to hit for +10 damage on eligible attacks. */
+  powerAttack?: boolean;
 };
 
 export type Bio = {

@@ -5,7 +5,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 
 import { classLevel, content, subclassLevel, type Ability } from '@/content';
 import type { Character } from '@/rules/character';
-import { pendingChoices, type Choice } from '@/rules/choices';
+import { allChoices, pendingChoices, type Choice } from '@/rules/choices';
 import { derive, isProficient } from '@/rules/derive';
 import { roll } from '@/rules/dice';
 import { levelUp } from '@/rules/play';
@@ -50,12 +50,14 @@ export default function LevelUp() {
       .map((f) => content.features.find(f))
       .filter((f): f is NonNullable<typeof f> => Boolean(f));
     const pending = pendingChoices(preview);
+    // Options reflect the picks made on this screen (e.g. a fighting style taken here isn't offered again as a feat).
+    const current = new Map(allChoices(preview).map((c) => [c.id, c]));
     // Every choice that belongs to this level (answered or not), plus any older ones still open.
     const levelChoices = [
       ...new Map(
         [...pendingChoices({ ...preview, choices: leveled.choices, classes: leveled.classes }), ...pending]
           .filter((c) => c.level === newLevel || pending.some((p) => p.id === c.id))
-          .map((c) => [c.id, c]),
+          .map((c) => [c.id, current.get(c.id) ?? c]),
       ).values(),
     ];
     return { cls, before, after, newLevel, average, preview, features, pending, levelChoices };

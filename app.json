@@ -3,7 +3,7 @@
     "name": "Inkbound",
     "slug": "inkbound",
     "description": "A visual character creator and character sheet for 5e tabletop games.",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "inkbound",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.inkbound.app",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "backgroundColor": "#EDE3CC",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

@@ -22,6 +22,8 @@ import subracesJson from './data/subraces.json';
 import traitsJson from './data/traits.json';
 import weaponPropertiesJson from './data/weapon-properties.json';
 import { EXTRA_BACKGROUNDS } from './extraBackgrounds';
+import { EXTRA_FEATS } from './extraFeats';
+import { EXTRA_RACES, EXTRA_SUBRACES, EXTRA_TRAITS, withLineages } from './extraRaces';
 import type {
   Background,
   CharClass,
@@ -77,19 +79,19 @@ export const content = {
   damageTypes: table('damage type', as<Named>(damageTypesJson)),
   equipmentCategories: table('equipment category', as<EquipmentCategory>(equipmentCategoriesJson)),
   equipment: table('equipment', as<Equipment>(equipmentJson)),
-  feats: table('feat', as<Feat>(featsJson)),
+  feats: table('feat', [...as<Feat>(featsJson).map((f) => ({ ...f, source: 'srd5.1' as const, category: 'General' as const, prerequisite: 'Strength 13 or higher' })), ...EXTRA_FEATS]),
   features: table('feature', as<Feature>(featuresJson)),
   languages: table('language', as<Language>(languagesJson)),
   levels: table('level', as<Level>(levelsJson)),
   magicItems: table('magic item', as<MagicItem>(magicItemsJson)),
   magicSchools: table('magic school', as<Named>(magicSchoolsJson)),
   proficiencies: table('proficiency', as<Proficiency>(proficienciesJson)),
-  races: table('race', as<Race>(racesJson)),
+  races: table('race', [...withLineages(as<Race>(racesJson)), ...EXTRA_RACES]),
   skills: table('skill', as<Skill>(skillsJson)),
   spells: table('spell', as<Spell>(spellsJson)),
   subclasses: table('subclass', as<Subclass>(subclassesJson)),
-  subraces: table('subrace', as<Subrace>(subracesJson)),
-  traits: table('trait', as<Trait>(traitsJson)),
+  subraces: table('subrace', [...as<Subrace>(subracesJson), ...EXTRA_SUBRACES]),
+  traits: table('trait', [...as<Trait>(traitsJson), ...EXTRA_TRAITS]),
   weaponProperties: table('weapon property', as<Named>(weaponPropertiesJson)),
 };
 

@@ -43,6 +43,8 @@ export type Race = {
   languageOptions?: SrdChoice;
   traits: string[];
   subraces: string[];
+  /** SRD 5.2 species adapted to 2014 rules: +2 to one ability and +1 to another, player's choice. */
+  flexibleBonus?: boolean;
 };
 
 export type Subrace = {
@@ -52,6 +54,10 @@ export type Subrace = {
   desc: string;
   abilityBonuses: AbilityBonus[];
   racialTraits: string[];
+  /** Race traits this lineage replaces (e.g. Drow's 120 ft darkvision replaces the 60 ft one). */
+  replacesTraits?: string[];
+  /** Overrides the race's walking speed (Wood Elf: 35 ft). */
+  speed?: number;
 };
 
 export type Trait = {
@@ -225,6 +231,17 @@ export type EquipmentCategory = { index: string; name: string; equipment: string
 export type Skill = { index: string; name: string; abilityScore: Ability; desc: string[] };
 export type Proficiency = { index: string; name: string; type: string; classes: string[]; races: string[]; reference: string };
 export type Condition = { index: string; name: string; desc: string[] };
-export type Feat = { index: string; name: string; desc: string[]; prerequisites: unknown[] };
+export type Feat = {
+  index: string;
+  name: string;
+  desc: string[];
+  prerequisites: unknown[];
+  source?: 'srd5.1' | 'srd5.2' | 'inkbound';
+  category?: 'Origin' | 'General' | 'Fighting Style';
+  /** Shown on the card; enforced by featAllowed() in rules/feats.ts. */
+  prerequisite?: string;
+  /** Can be taken more than once. */
+  repeatable?: boolean;
+};
 export type Language = { index: string; name: string; type: string; typicalSpeakers: string[]; script?: string };
 export type Named = { index: string; name: string; desc?: string | string[] };

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { content } from '@/content';
 import { describe } from '@/content/describe';
+import { featPickId, featPicks, takenFeats } from '@/rules/feats';
 import { Section, TabBody } from '@/sheet/parts';
 import { ResourceList } from '@/sheet/ResourceList';
 import { useSheet } from '@/sheet/useSheet';
@@ -26,6 +27,7 @@ export default function Features() {
     .map((id) => content.features.find(id))
     .filter((f): f is NonNullable<typeof f> => Boolean(f) && !HIDDEN.test(f!.index))
     .sort((a, b) => a.level - b.level);
+  const feats = takenFeats(character);
   const traits = sheet.traits.map((id) => content.traits.find(id)).filter((t): t is NonNullable<typeof t> => Boolean(t));
 
   const item = (key: string, name: string, meta: string, desc: string[], chosen: string[] = []) => {
@@ -58,7 +60,22 @@ export default function Features() {
       <Section title={`${cls.name} features`}>
         {features.map((f) => item(f.index, f.name, `Level ${f.level}${f.subclass ? ` · ${content.subclasses.get(f.subclass).name}` : ''}`, f.desc, picks(f.index)))}
       </Section>
-      <Section title="Racial traits">{traits.map((t) => item(t.index, t.name, 'Race', t.desc))}</Section>
+      <Section title="Racial traits">
+        {traits.map((t) =>
+          // Show the pick for traits with options (Giant Ancestry boon, Draconic Ancestry color).
+          item(t.index, t.name, 'Race', t.desc, (character.choices[`trait:${t.index}:subtraitOptions`] ?? []).map((id) => describe(id).name)),
+        )}
+      </Section>
+      {feats.length ? (
+        <Section title="Feats">
+          {feats.map(({ asiChoiceId, featId }) => {
+            const feat = content.feats.get(featId);
+            const picked = (key: string) => character.choices[featPickId(asiChoiceId, key)] ?? [];
+            const picks = featPicks(featId, picked).flatMap((p) => picked(p.key)).map((id) => describe(id).name);
+            return item(asiChoiceId, feat.name, `Level ${asiChoiceId.split(':')[2]}`, feat.desc, picks);
+          })}
+        </Section>
+      ) : null}
       {background ? <Section title="Background">{item('background', background.feature.name, background.name, background.feature.desc)}</Section> : null}
       <Section title="Proficiencies">
         <Text style={styles.desc}>

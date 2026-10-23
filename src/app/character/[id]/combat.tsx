@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { d20Plus } from '@/rules/dice';
-import { toggleRage } from '@/rules/play';
+import { togglePowerAttack, toggleRage } from '@/rules/play';
 import { rollEffects } from '@/rules/rollEffects';
 import { Button, Section, TabBody } from '@/sheet/parts';
 import { useRolls } from '@/sheet/rolls';
@@ -75,6 +75,26 @@ export default function Combat() {
             {character.play.raging
               ? 'Raging: bonus melee damage is included above; resistance to bludgeoning, piercing and slashing damage; advantage on Strength checks and saves.'
               : 'Starting a rage spends a use and adds your rage damage to Strength melee attacks.'}
+          </Text>
+        </Section>
+      ) : null}
+
+      {sheet.feats.includes('deadeye') || sheet.feats.includes('heavy-hitter') ? (
+        <Section title="Power attack">
+          <Button
+            label={character.play.powerAttack ? 'Power attack: on (−5 to hit, +10 damage)' : 'Power attack: off'}
+            color={color}
+            kind={character.play.powerAttack ? 'solid' : 'outline'}
+            onPress={() => update(togglePowerAttack)}
+          />
+          <Text style={styles.small}>
+            {[
+              sheet.feats.includes('deadeye') ? 'Deadeye: ranged weapons you are proficient with' : '',
+              sheet.feats.includes('heavy-hitter') ? 'Heavy Hitter: heavy melee weapons you are proficient with' : '',
+            ]
+              .filter(Boolean)
+              .join('. ')}
+            {'. While on, the attacks above already include it.'}
           </Text>
         </Section>
       ) : null}

@@ -11,8 +11,10 @@ import { FlipCard } from '@/ui/FlipCard';
 export function raceChips(race: Race): string[] {
   const chips = race.abilityBonuses.map((b) => `+${b.bonus} ${b.abilityScore.toUpperCase()}`);
   if (race.abilityBonusOptions) chips.push(`+1 ×${race.abilityBonusOptions.choose} any`);
+  if (race.flexibleBonus) chips.push('+2 / +1 any');
   chips.push(`${race.speed} ft`);
   if (race.traits.includes('darkvision')) chips.push('Darkvision');
+  if (race.traits.includes('superior-darkvision')) chips.push('Darkvision 120 ft');
   return chips;
 }
 

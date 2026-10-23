@@ -231,3 +231,8 @@ export function toggleRage(c: Character): Character {
   if (c.play.raging) return withPlay(c, { raging: false });
   return withPlay(spendResource(c, 'rage'), { raging: true });
 }
+
+/** Deadeye / Heavy Hitter: turns the -5 to hit / +10 damage trade on or off. */
+export function togglePowerAttack(c: Character): Character {
+  return withPlay(c, { powerAttack: !c.play.powerAttack });
+}
