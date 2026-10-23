@@ -1,12 +1,15 @@
+import * as Application from 'expo-application';
+import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import source from '@/content/data/source.json';
 import { useDiceSettings, type DiceAnimation } from '@/sheet/rolls';
 import { backupFileName, parseBackup, toBackup } from '@/state/backup';
 import { useCharacters } from '@/state/characters';
 import { openJson, saveJson } from '@/state/files';
+import { checkForAppUpdate, type CheckResult } from '@/state/updates';
 import { fonts, palettes, space } from '@/ui/theme';
 
 const ANIMATIONS: { id: DiceAnimation; label: string; hint: string }[] = [
@@ -23,6 +26,13 @@ export default function Settings() {
   const save = useCharacters((s) => s.save);
   const [status, setStatus] = useState<{ ok: boolean; text: string }>();
   const party = Object.values(characters);
+  const [updateStatus, setUpdateStatus] = useState<CheckResult | 'checking'>();
+  const version = Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? '';
+
+  const checkUpdates = async () => {
+    setUpdateStatus('checking');
+    setUpdateStatus(await checkForAppUpdate({ manual: true }));
+  };
 
   const exportAll = async () => {
     try {
@@ -83,6 +93,26 @@ export default function Settings() {
         <Button label="Restore from a backup file" onPress={importFile} />
         {status ? <Text style={[styles.small, { color: status.ok ? '#8FBF6F' : '#E0605A' }]}>{status.text}</Text> : null}
         <Text style={styles.small}>Restoring adds heroes; it never replaces the ones you have. Photo portraits stay on the phone they were taken on.</Text>
+      </Section>
+
+      <Section title="App">
+        <Text style={styles.small}>{`Inkbound ${version}${Platform.OS === 'web' ? ' (web)' : ''}`}</Text>
+        {Platform.OS === 'android' ? (
+          <>
+            <Button label={updateStatus === 'checking' ? 'Checking…' : 'Check for updates'} onPress={checkUpdates} disabled={updateStatus === 'checking'} />
+            {updateStatus && updateStatus !== 'checking' ? (
+              <Text style={styles.small}>
+                {updateStatus === 'available'
+                  ? 'A new version is available.'
+                  : updateStatus === 'up-to-date'
+                    ? "You're on the latest version."
+                    : "Couldn't reach GitHub. Check your connection and try again."}
+              </Text>
+            ) : null}
+          </>
+        ) : (
+          <Text style={styles.small}>The web app updates itself in the background and asks before switching to a new version.</Text>
+        )}
       </Section>
 
       <Section title="Credits & licenses">

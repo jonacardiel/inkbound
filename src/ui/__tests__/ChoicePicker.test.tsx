@@ -7,9 +7,6 @@ import { allChoices, type Choice } from '@/rules/choices';
 
 import { ChoicePicker } from '../ChoicePicker';
 
-// The first render loads every card's art and text; under a full parallel run that can pass 5 s.
-jest.setTimeout(20000);
-
 const cleric: Character = {
   id: 'c',
   schemaVersion: 1,

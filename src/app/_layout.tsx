@@ -11,7 +11,9 @@ import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { registerOffline } from '@/state/offline';
+import { checkForAppUpdate } from '@/state/updates';
 import { fonts, usePalette } from '@/ui/theme';
+import { UpdateScreen } from '@/ui/UpdateScreen';
 
 // Any screen that throws shows a "Something went wrong" page instead of a blank screen.
 export { ErrorScreen as ErrorBoundary } from '@/ui/ErrorScreen';
@@ -32,6 +34,11 @@ export default function RootLayout() {
     if (loaded) SplashScreen.hideAsync();
   }, [loaded]);
 
+  // Android: ask GitHub whether a newer release exists (at most once a day).
+  useEffect(() => {
+    checkForAppUpdate();
+  }, []);
+
   if (!loaded) return null;
 
   return (
@@ -48,6 +55,7 @@ export default function RootLayout() {
         <Stack.Screen name="create" options={{ headerShown: false }} />
         <Stack.Screen name="character/[id]" options={{ headerShown: false }} />
       </Stack>
+      <UpdateScreen />
     </GestureHandlerRootView>
   );
 }
