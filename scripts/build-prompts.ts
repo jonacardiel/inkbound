@@ -91,6 +91,10 @@ add({
 });
 
 // --- Tier 2: portraits, subclasses, sigils, dragon ancestries --------------------------------
+/** Races the image model draws as plain humans unless told what they look like. */
+const PORTRAIT_LOOK: Record<string, string> = {
+  goliath: 'towering goliath with grey stone-patterned skin',
+};
 const PORTRAIT_VARIANTS = [
   'a young woman with a determined expression',
   'a weathered older man with a knowing look',
@@ -105,7 +109,7 @@ for (const race of content.races.all) {
       tier: 2,
       aspect: '3:4',
       prompt: figurePrompt(
-        `A head-and-shoulders portrait of a ${race.name.toLowerCase()}, ${variant}, facing three-quarters toward the viewer`,
+        `A head-and-shoulders portrait of a ${PORTRAIT_LOOK[race.index] ?? race.name.toLowerCase()}, ${variant}, facing three-quarters toward the viewer`,
         undefined,
         { heroic: false },
       ),

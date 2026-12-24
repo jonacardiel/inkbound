@@ -91,5 +91,13 @@
   "backgrounds/wildlander": 1,
   "backgrounds/swindler": 1,
   "races/goliath": 1,
-  "races/orc": 1
+  "races/orc": 1,
+  "portraits/goliath-1": 1,
+  "portraits/goliath-2": 1,
+  "portraits/goliath-3": 1,
+  "portraits/goliath-4": 2,
+  "portraits/orc-1": 1,
+  "portraits/orc-2": 1,
+  "portraits/orc-3": 1,
+  "portraits/orc-4": 1
 }
