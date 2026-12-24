@@ -12,6 +12,7 @@
  *   multiclass:<class>:<field>:<n> the shorter list of a class added later
  *   feature:<feature>:<field>      e.g. feature:fighter-fighting-style:subfeatureOptions
  *   background:<bg>:<field>
+ *   feature:eldritch-invocations:invocations
  *   asi:<class>:<level>
  *   spells:<class>:cantrips | spells:<class>:known | spells:<class>:spellbook
  */
@@ -54,6 +55,9 @@ export type Choice = {
 };
 
 type Opts = { includeEquipment?: boolean };
+
+/** Choice id of the warlock's invocations. */
+export const INVOCATIONS = 'feature:eldritch-invocations:invocations';
 
 /** Background id for the app's custom background (not in the SRD). */
 export const CUSTOM_BACKGROUND = 'custom';
@@ -271,6 +275,24 @@ export function allChoices(character: Character, opts: Opts = {}): Choice[] {
       }
       previousAsi = asiTotal;
     }
+
+    // Eldritch Invocations: one growing list, limited by warlock level, cantrips and pact.
+    const known = classLevel(cls.index, entry.level).classSpecific?.invocationsKnown;
+    if (typeof known === 'number' && known > 0) {
+      const picked = character.choices[INVOCATIONS] ?? [];
+      out.push({
+        id: INVOCATIONS,
+        step: 'class',
+        view: 'artCard',
+        level: 2,
+        label: 'Eldritch Invocations',
+        count: known,
+        // Current picks stay listed even if a requirement was just dropped, so they can be unpicked.
+        options: (content.features.get('eldritch-invocations').featureSpecific?.invocations ?? [])
+          .filter((id) => picked.includes(id) || invocationAllowed(id, character, entry.level))
+          .map((id) => ({ id })),
+      });
+    }
   });
 
   // Feats taken at an ASI, and the picks they need (Magic Initiate's spells, Skilled's proficiencies...).
@@ -299,11 +321,17 @@ export function allChoices(character: Character, opts: Opts = {}): Choice[] {
       if (count) out.push({ id: `spells:${sc.classId}:${key}`, step: 'spells', view: 'spellCard', level: 1, label: label(text), count, options });
     };
     add('cantrips', 'Cantrips', sc.cantripsKnown, spellsFor(sc.classId, 0).map((s) => ({ id: s.index })));
-    add('known', 'Spells known', sc.spellsKnown, leveled);
+    add('known', 'Spells known', sc.spellsKnown, [...leveled, ...sc.expandedSpells.map((id) => ({ id }))]);
     add('spellbook', 'Spells in your spellbook', sc.spellbookSize, leveled);
   }
 
   return out;
+}
+
+/** Whether a warlock of this level meets an invocation's requirements (level, eldritch blast, pact). */
+function invocationAllowed(id: string, c: Character, warlockLevel: number): boolean {
+  const has = new Set(Object.values(c.choices).flat());
+  return content.features.get(id).prerequisites.every((p) => (p.type === 'level' ? warlockLevel >= (p.level ?? 0) : has.has((p.spell ?? p.feature ?? '').split('/').pop()!)));
 }
 
 /** The starting class's subclass choice is "subclass"; other classes add their id, e.g. "subclass:warlock". */

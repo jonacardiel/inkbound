@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { content } from '@/content';
 import { describe } from '@/content/describe';
+import { INVOCATIONS } from '@/rules/choices';
 import { featPickId, featPicks, takenFeats } from '@/rules/feats';
 import { Section, TabBody } from '@/sheet/parts';
 import { ResourceList } from '@/sheet/ResourceList';
@@ -22,7 +23,8 @@ export default function Features() {
       .filter(([k]) => k.startsWith(`feature:${featureId}:`))
       .flatMap(([, v]) => v.map((id) => describe(id).name));
 
-  const features = sheet.features
+  // Chosen invocations are listed too, so their rules can be read at the table.
+  const features = [...sheet.features, ...(character.choices[INVOCATIONS] ?? [])]
     .map((id) => content.features.find(id))
     .filter((f): f is NonNullable<typeof f> => Boolean(f) && !HIDDEN.test(f!.index))
     .sort((a, b) => a.level - b.level);

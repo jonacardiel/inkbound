@@ -139,7 +139,8 @@ export type Feature = {
   subclass?: string;
   level: number;
   desc: string[];
-  prerequisites: unknown[];
+  /** Invocations: a level, a spell or a feature (as an SRD path ending in its id). */
+  prerequisites: { type: string; level?: number; spell?: string; feature?: string }[];
   parent?: string;
   featureSpecific?: {
     subfeatureOptions?: SrdChoice;

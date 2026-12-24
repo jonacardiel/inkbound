@@ -35,6 +35,8 @@ export type Spellcasting = {
   slots: number[];
   pactSlots?: { count: number; level: number };
   alwaysPrepared: string[];
+  /** Patron spells: extra options when choosing spells known, not known for free. */
+  expandedSpells: string[];
 };
 
 export type Sheet = {
@@ -177,6 +179,7 @@ export function derive(character: Character): Sheet {
     // Every proficiency pick: class and race skills, background tools, custom-background skills.
     ...chosen((k) => k.includes('proficiencyChoices') || k === 'feature:bonus-proficiencies:skills'),
     ...featPick('skilled', 'proficiencies'),
+    ...(choiceValues.has('eldritch-invocation-beguiling-influence') ? ['skill-deception', 'skill-persuasion'] : []),
     // Life domain: "you gain proficiency with heavy armor".
     ...(has('bonus-proficiency') ? ['heavy-armor'] : []),
   ]);
@@ -349,6 +352,7 @@ export function derive(character: Character): Sheet {
       return prereq.index !== undefined && (features.has(prereq.index) || choiceValues.has(prereq.index));
     };
     const subclass = e.subclassId ? content.subclasses.find(e.subclassId) : undefined;
+    const subclassSpells = (subclass?.spells ?? []).filter((s) => s.prerequisites.every(satisfied)).map((s) => s.spell);
 
     return {
       classId: e.classId,
@@ -365,7 +369,8 @@ export function derive(character: Character): Sheet {
       maxSpellLevel: highest(slotsIn(row)),
       slots,
       pactSlots: pactLevel ? { count: pact[pactLevel - 1], level: pactLevel } : undefined,
-      alwaysPrepared: (subclass?.spells ?? []).filter((s) => s.prerequisites.every(satisfied)).map((s) => s.spell),
+      alwaysPrepared: e.classId === 'warlock' ? [] : subclassSpells,
+      expandedSpells: e.classId === 'warlock' ? subclassSpells : [],
     };
   });
 

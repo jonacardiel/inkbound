@@ -14,7 +14,7 @@ const firstLine = (desc?: string | string[]) => (Array.isArray(desc) ? desc[0] :
 
 /** Strips SRD prefixes like "Skill: " and "Fighting Style: " for compact labels. */
 const tidy = (name: string) =>
-  name.replace(/^(Skill|Fighting Style|Circle of the Land): /, '').replace(/^Draconic Ancestry \((\w+)\)$/, '$1 Dragon');
+  name.replace(/^(Skill|Fighting Style|Circle of the Land|Eldritch Invocation): /, '').replace(/^Draconic Ancestry \((\w+)\)$/, '$1 Dragon');
 
 export function describe(id: string): { name: string; blurb?: string } {
   if ((ABILITIES as string[]).includes(id)) return { name: ABILITY_NAME[id as Ability] };
