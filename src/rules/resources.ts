@@ -51,6 +51,8 @@ export function resourcesFor(ctx: ResourceContext): Resource[] {
   if (f.has('font-of-magic')) add('sorcery-points', 'Sorcery Points', num(cs.sorceryPoints), 'long');
   // Wizard
   if (f.has('arcane-recovery')) add('arcane-recovery', 'Arcane Recovery', 1, 'long');
+  // Warlock: each Mystic Arcanum spell once per long rest
+  for (const n of [6, 7, 8, 9]) if (f.has(`mystic-arcanum-${n}th-level`)) add(`arcanum-${n}`, `Mystic Arcanum (${n}th level)`, 1, 'long');
   // Racial
   if (t.has('breath-weapon')) add('breath-weapon', 'Breath Weapon', 1, 'short');
   if (t.has('relentless-endurance')) add('relentless-endurance', 'Relentless Endurance', 1, 'long');

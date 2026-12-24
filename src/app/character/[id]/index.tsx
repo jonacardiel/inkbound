@@ -1,9 +1,11 @@
+import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ABILITIES, content } from '@/content';
 import { d20Plus } from '@/rules/dice';
 import { activeRollEffects, rollEffects } from '@/rules/rollEffects';
+import { pendingChoices } from '@/rules/choices';
 import { currentHp, deathSave, hitDiceLeft, longRest, setExhaustion, shortRest, toggleCondition } from '@/rules/play';
 import { Button, Section, StatBox, TabBody } from '@/sheet/parts';
 import { useRolls } from '@/sheet/rolls';
@@ -22,23 +24,32 @@ export default function Overview() {
   const [info, setInfo] = useState<string>();
   const down = currentHp(character, sheet) === 0;
 
+  /** Corrects the death save circles by hand (e.g. a critical hit counts as two failures). */
+  const setSaves = (change: Partial<typeof character.play.deathSaves>) =>
+    update((c) => ({ ...c, play: { ...c.play, deathSaves: { ...c.play.deathSaves, ...change } } }));
+
   const rollDeathSave = () => {
     const result = roll('1d20', 'Death saving throw', { mode: 'normal', effects: rollEffects(character.play, { type: 'save' }) });
     update((c) => deathSave(c, result.total).character);
   };
 
+  const open = pendingChoices(character).length;
+
   return (
     <TabBody>
+      {open ? (
+        <Button label={`Finish your picks (${open})`} color={color} kind="solid" onPress={() => router.push(`/picks/${character.id}` as Href)} a11y={`Finish your picks, ${open} left to choose`} />
+      ) : null}
       {down ? (
         <Section title="Death saves">
           <View style={[styles.deathBox, { borderColor: '#C23B3B' }]}>
             <View style={styles.deathRow}>
               <Text style={styles.deathLabel}>Successes</Text>
-              <Pips max={3} spent={3 - character.play.deathSaves.successes} color="#6DAA45" label="Death save successes" summary={`${character.play.deathSaves.successes} of 3 successes`} />
+              <Pips max={3} spent={3 - character.play.deathSaves.successes} color="#6DAA45" label="Death save success" onChange={(empty) => setSaves({ successes: 3 - empty })} />
             </View>
             <View style={styles.deathRow}>
               <Text style={styles.deathLabel}>Failures</Text>
-              <Pips max={3} spent={3 - character.play.deathSaves.failures} color="#C23B3B" label="Death save failures" summary={`${character.play.deathSaves.failures} of 3 failures`} />
+              <Pips max={3} spent={3 - character.play.deathSaves.failures} color="#C23B3B" label="Death save failure" onChange={(empty) => setSaves({ failures: 3 - empty })} />
             </View>
             <Text style={styles.small}>
               {character.play.deathSaves.failures >= 3

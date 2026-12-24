@@ -8,6 +8,7 @@ import { StepChoices } from '@/creator/StepChoices';
 import { StepScreen } from '@/creator/StepScreen';
 import { useCreator } from '@/creator/useCreator';
 import type { Character } from '@/rules/character';
+import { racialBonuses } from '@/rules/derive';
 import { AbilityMedallion } from '@/ui/AbilityMedallion';
 import { fonts, palettes, space } from '@/ui/theme';
 
@@ -30,19 +31,12 @@ export default function AbilitiesStep() {
   const method = draft.abilityMethod;
   const scores = draft.baseScores;
 
-  // Racial bonuses (and chosen Half-Elf bonuses) shown on each medallion.
-  const bonus = (a: Ability) => {
-    const race = draft.race ? content.races.find(draft.race) : undefined;
-    const sub = draft.subrace ? content.subraces.find(draft.subrace) : undefined;
-    const fixed = [...(race?.abilityBonuses ?? []), ...(sub?.abilityBonuses ?? [])]
-      .filter((b) => b.abilityScore === a)
-      .reduce((n, b) => n + b.bonus, 0);
-    const chosen = Object.entries(draft.choices)
-      .filter(([k]) => k.endsWith(':abilityBonusOptions'))
-      .flatMap(([, v]) => v)
-      .filter((v) => v === a).length;
-    return fixed + chosen || undefined;
-  };
+  // Racial bonuses, fixed and picked, shown on each medallion.
+  const bonuses = racialBonuses(
+    draft.race ? content.races.find(draft.race) : undefined,
+    draft.subrace ? content.subraces.find(draft.subrace) : undefined,
+    draft.choices,
+  );
 
   const pool = method === 'roll' ? (draft.rolls ?? []).map(total) : STANDARD_ARRAY;
   // Which pool slots are already placed (handles duplicate values in rolls).
@@ -166,7 +160,7 @@ export default function AbilitiesStep() {
               disabled={method === 'pointBuy'}
               accessibilityRole="button"
               accessibilityHint={token !== null ? `Places ${pool[token]} here` : scores[a] !== undefined ? 'Clears this score' : undefined}>
-              <AbilityMedallion ability={a} score={scores[a]} bonus={bonus(a)} color={color} />
+              <AbilityMedallion ability={a} score={scores[a]} bonus={bonuses[a]} color={color} />
             </Pressable>
             {method === 'pointBuy' ? (
               <View style={styles.stepper}>

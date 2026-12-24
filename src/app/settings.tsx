@@ -7,7 +7,7 @@ import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from
 import source from '@/content/data/source.json';
 import { useDiceSettings, type DiceAnimation } from '@/sheet/rolls';
 import { backupFileName, parseBackup, toBackup } from '@/state/backup';
-import { useCharacters } from '@/state/characters';
+import { newId, useCharacters } from '@/state/characters';
 import { openJson, saveJson } from '@/state/files';
 import { checkForAppUpdate, type CheckResult } from '@/state/updates';
 import { fonts, palettes, space } from '@/ui/theme';
@@ -17,8 +17,6 @@ const ANIMATIONS: { id: DiceAnimation; label: string; hint: string }[] = [
   { id: 'quick', label: 'Quick', hint: 'A short result popup' },
   { id: 'off', label: 'Off', hint: 'Just the result' },
 ];
-
-const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 export default function Settings() {
   const { animation, setAnimation, sound, setSound } = useDiceSettings();

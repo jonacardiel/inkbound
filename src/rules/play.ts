@@ -35,6 +35,8 @@ export type DamageResult = {
   concentrationDc?: number;
   /** The hit dropped the character to 0 HP: now unconscious. */
   knockedOut?: { rageEnded: boolean; concentrationLost?: string };
+  /** The character was already at 0 HP: failed death saves after this hit added one. */
+  deathSaveFailures?: number;
 };
 
 /** Temp HP absorbs damage first; HP can't drop below 0. */
@@ -47,8 +49,16 @@ export function applyDamage(c: Character, amount: number): DamageResult {
   const newHp = Math.max(0, hp - rest);
   const hit = withHp(c, sheet, newHp, { tempHp: c.play.tempHp - absorbed });
   const downed = hp > 0 && newHp === 0;
+  const { successes, failures } = c.play.deathSaves;
+  // Hurt at 0 HP: one failed death save, and a stable character starts over.
+  const deathSaveFailures = hp === 0 && rest > 0 ? Math.min(3, failures + 1) : undefined;
   return {
-    character: downed ? knockOut(hit) : hit,
+    character: downed
+      ? knockOut(hit)
+      : deathSaveFailures
+        ? withPlay(hit, { deathSaves: { successes: successes >= 3 ? 0 : successes, failures: deathSaveFailures } })
+        : hit,
+    deathSaveFailures,
     instantDeath: overflow >= sheet.maxHp,
     concentrationDc: c.play.concentration && amount > 0 && !downed ? Math.max(10, Math.floor(amount / 2)) : undefined,
     knockedOut: downed ? { rageEnded: Boolean(c.play.raging), concentrationLost: c.play.concentration } : undefined,

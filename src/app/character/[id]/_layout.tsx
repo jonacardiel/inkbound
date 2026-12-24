@@ -12,6 +12,7 @@ import { useCharactersHydrated } from '@/state/characters';
 import { DiceTray } from '@/sheet/DiceTray';
 import { HpPanel } from '@/sheet/HpPanel';
 import { RollToast } from '@/sheet/RollToast';
+import { useRolls } from '@/sheet/rolls';
 import { useSheet } from '@/sheet/useSheet';
 import { signedNumber } from '@/ui/AbilityMedallion';
 import { Portrait } from '@/ui/Portrait';
@@ -49,6 +50,8 @@ export default function SheetLayout() {
   const pathname = usePathname();
   const { id } = useGlobalSearchParams<{ id: string }>();
   const hydrated = useCharactersHydrated();
+  const leaveSheet = useRolls((r) => r.leaveSheet);
+  useEffect(() => leaveSheet, [id, leaveSheet]);
 
   // Saved characters load asynchronously; show the empty table until they're in.
   if (!hydrated) return <View style={styles.root} />;

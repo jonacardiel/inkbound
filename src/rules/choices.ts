@@ -27,7 +27,7 @@ import {
 } from '@/content';
 
 import type { Character } from './character';
-import { derive, traitsOf } from './derive';
+import { derive, grantedProficiencies, traitsOf } from './derive';
 import { featAllowed, featPickId, featPicks, takenFeats } from './feats';
 
 export type CreatorStep = 'race' | 'class' | 'abilities' | 'background' | 'skills' | 'equipment' | 'spells';
@@ -41,6 +41,8 @@ export type ChoiceOption = {
   subChoices?: Choice[];
   /** Proficiencies (item or proficiency ids) required to take this option, e.g. "a warhammer (if proficient)". */
   requires?: string[];
+  /** The hero already has this some other way, so picking it would be wasted. */
+  granted?: boolean;
 };
 
 export type Choice = {
@@ -244,7 +246,11 @@ export function allChoices(character: Character, opts: Opts = {}): Choice[] {
         const feature = content.features.get(featureId);
         for (const field of ['subfeatureOptions', 'expertiseOptions', 'enemyTypeOptions', 'terrainTypeOptions'] as const) {
           const srd = fs[field];
-          if (srd) out.push(fromSrd(`feature:${featureId}:${field}`, srd, field === 'expertiseOptions' ? 'skills' : 'class', field === 'expertiseOptions' ? 'tile' : 'artCard', level, feature.name));
+          if (!srd) continue;
+          const expertise = field === 'expertiseOptions';
+          const choice = fromSrd(`feature:${featureId}:${field}`, srd, expertise ? 'skills' : 'class', expertise ? 'tile' : 'artCard', level, expertise ? `${feature.name} (from the skills you know)` : feature.name);
+          if (expertise) choice.options = choice.options.filter((o) => featSheet().proficiencies.has(o.id));
+          out.push(choice);
         }
       }
       if (featureIds.includes('bonus-proficiencies')) {
@@ -279,7 +285,6 @@ export function allChoices(character: Character, opts: Opts = {}): Choice[] {
     // Eldritch Invocations: one growing list, limited by warlock level, cantrips and pact.
     const known = classLevel(cls.index, entry.level).classSpecific?.invocationsKnown;
     if (typeof known === 'number' && known > 0) {
-      const picked = character.choices[INVOCATIONS] ?? [];
       out.push({
         id: INVOCATIONS,
         step: 'class',
@@ -287,9 +292,8 @@ export function allChoices(character: Character, opts: Opts = {}): Choice[] {
         level: 2,
         label: 'Eldritch Invocations',
         count: known,
-        // Current picks stay listed even if a requirement was just dropped, so they can be unpicked.
         options: (content.features.get('eldritch-invocations').featureSpecific?.invocations ?? [])
-          .filter((id) => picked.includes(id) || invocationAllowed(id, character, entry.level))
+          .filter((id) => invocationAllowed(id, character, entry.level))
           .map((id) => ({ id })),
       });
     }
@@ -317,15 +321,55 @@ export function allChoices(character: Character, opts: Opts = {}): Choice[] {
     // Name the class when there are several, e.g. "Warlock cantrips".
     const label = (text: string) => (character.classes.length > 1 ? `${content.classes.get(sc.classId).name} ${text.toLowerCase()}` : text);
     const leveled = spellsFor(sc.classId, sc.maxSpellLevel).filter((s) => s.level > 0).map((s) => ({ id: s.index }));
+    // Magical Secrets: two spells from any class. The later ones are part of the bard's spells known.
+    const secrets = sc.classId === 'bard' ? sheet.features.filter((f) => /magical-secrets/.test(f)) : [];
+    const fromKnown = 2 * secrets.filter((f) => f.startsWith('magical-secrets')).length;
     const add = (key: string, text: string, count: number | undefined, options: ChoiceOption[]) => {
       if (count) out.push({ id: `spells:${sc.classId}:${key}`, step: 'spells', view: 'spellCard', level: 1, label: label(text), count, options });
     };
     add('cantrips', 'Cantrips', sc.cantripsKnown, spellsFor(sc.classId, 0).map((s) => ({ id: s.index })));
-    add('known', 'Spells known', sc.spellsKnown, [...leveled, ...sc.expandedSpells.map((id) => ({ id }))]);
+    add('known', 'Spells known', sc.spellsKnown && sc.spellsKnown - fromKnown, [...leveled, ...sc.expandedSpells.map((id) => ({ id }))]);
     add('spellbook', 'Spells in your spellbook', sc.spellbookSize, leveled);
+    for (const f of secrets) {
+      add(f, `Magical Secrets (level ${content.features.get(f).level}): two spells from any class`, 2, content.spells.all.filter((s) => s.level <= sc.maxSpellLevel).map((s) => ({ id: s.index })));
+    }
+    // Mystic Arcanum (warlock 11+): one spell each of 6th to 9th level.
+    for (const n of [6, 7, 8, 9]) {
+      if (sc.classId === 'warlock' && sheet.features.includes(`mystic-arcanum-${n}th-level`)) {
+        add(`arcanum:${n}`, `Mystic Arcanum: one ${n}th-level spell`, 1, spellsFor('warlock', n).filter((s) => s.level === n).map((s) => ({ id: s.index })));
+      }
+    }
   }
 
+  markGranted(out, character);
   return out;
+}
+
+/** Choices that add skills, tools or languages. */
+const ADDS_PROFICIENCY = /proficiencyChoices|languageOptions|bonus-proficiencies:skills|:proficiencies$/;
+
+/**
+ * Marks options the hero already has (from their race, background, class or an
+ * earlier pick) as granted, so no pick is wasted on them. If fewer than the
+ * usual number are left, that many is enough.
+ */
+function markGranted(choices: Choice[], character: Character) {
+  const have = new Set([...grantedProficiencies(character), ...content.races.get(character.race).languages]);
+  const expert = new Set<string>();
+  const bardSpells = new Set<string>();
+  for (const c of choices) {
+    const expertise = c.id.endsWith(':expertiseOptions');
+    const pool = expertise ? expert : ADDS_PROFICIENCY.test(c.id) ? have : c.id.startsWith('spells:bard:') ? bardSpells : undefined;
+    if (!pool) continue;
+    c.options = c.options.map((o) => (pool.has(o.id) ? { ...o, granted: true } : o));
+    if (!expertise) c.count = Math.min(c.count, c.options.filter((o) => !o.granted).length);
+    validPicks(c, character.choices[c.id]).forEach((id) => pool.add(id));
+  }
+}
+
+/** The picks that still count: ones on offer that the hero doesn't already have some other way. */
+export function validPicks(choice: Choice, picks: string[] = []): string[] {
+  return picks.filter((id) => choice.options.some((o) => o.id === id && !o.granted));
 }
 
 /** Whether a warlock of this level meets an invocation's requirements (level, eldritch blast, pact). */
@@ -343,13 +387,40 @@ export function pendingChoices(character: Character, opts: Opts = {}): Choice[] 
     if (c.id === 'subrace') return !character.subrace;
     const subclassOf = character.classes.find((e) => subclassChoiceId(character, e.classId) === c.id);
     if (subclassOf) return !subclassOf.subclassId;
-    const picked = character.choices[c.id] ?? [];
-    // A flexible +1 that now matches the +2 (the +2 was changed) must be picked again.
-    if (c.id.endsWith(':flexible:plus1')) return !picked.some((id) => c.options.some((o) => o.id === id));
+    const picked = validPicks(c, character.choices[c.id]);
     // An ASI taken as a feat is a single pick.
     if (c.id.startsWith('asi:') && picked.some((id) => content.feats.find(id))) return false;
-    return picked.length < c.count;
+    return picked.length !== c.count;
   });
+}
+
+/** Every pick by choice id, including the lineage and subclasses, which are stored on the character itself. */
+export function picksOf(c: Character): Record<string, string[]> {
+  return {
+    ...c.choices,
+    subrace: c.subrace ? [c.subrace] : [],
+    ...Object.fromEntries(c.classes.map((e) => [subclassChoiceId(c, e.classId), e.subclassId ? [e.subclassId] : []])),
+  };
+}
+
+/** The character with these picks made (the reverse of picksOf). */
+export function withPicks(c: Character, { subrace, ...picks }: Record<string, string[]>): Character {
+  const classes = c.classes.map((e) => {
+    const id = subclassChoiceId(c, e.classId);
+    const picked = picks[id];
+    delete picks[id];
+    return picked ? { ...e, subclassId: picked[0] } : e;
+  });
+  return { ...c, subrace: subrace ? subrace[0] : c.subrace, classes, choices: { ...c.choices, ...picks } };
+}
+
+/**
+ * What a screen that makes picks should list: everything open before its
+ * picks (answered since or not), plus anything those picks unlocked.
+ */
+export function choicesToShow(before: Character, after: Character): Choice[] {
+  const current = new Map(allChoices(after).map((c) => [c.id, c]));
+  return [...new Map([...pendingChoices(before), ...pendingChoices(after)].map((c) => [c.id, current.get(c.id) ?? c])).values()];
 }
 
 /** Drops picks whose choice no longer applies, e.g. after changing race or class. */

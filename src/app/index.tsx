@@ -11,10 +11,10 @@ import { useCharacters, useCharactersHydrated } from '@/state/characters';
 import { useDraft } from '@/state/draft';
 import { ArtCard } from '@/ui/ArtCard';
 import { HeroActions } from '@/ui/HeroActions';
-import { classColors, fonts, palettes, space, usePalette } from '@/ui/theme';
+import { classColors, fonts, palettes, space } from '@/ui/theme';
 
 export default function RosterScreen() {
-  const palette = usePalette();
+  const palette = palettes.dark;
   const characters = Object.values(useCharacters((s) => s.characters));
   const draftInProgress = useDraft((s) => Boolean(s.draft.race || s.draft.classId));
   const hydrated = useCharactersHydrated();

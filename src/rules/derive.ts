@@ -19,8 +19,6 @@ export type Spellcasting = {
   saveDc: number;
   attackBonus: number;
   cantripsKnown: number;
-  /** Extra cantrips from race (High Elf). */
-  bonusCantrips: number;
   /** For "known" casters (bard, ranger, sorcerer, warlock). */
   spellsKnown?: number;
   /** For "prepared" casters (cleric, druid, paladin, wizard). */
@@ -63,6 +61,8 @@ export type Sheet = {
   attacks: Attack[];
   attacksPerAction: number;
   sneakAttack?: string;
+  /** Weapon attacks are critical hits on this d20 result or higher (Champions: 19, then 18). */
+  critOn: number;
   /** The first casting class; `casters` has all of them. */
   spellcasting?: Spellcasting;
   casters: Spellcasting[];
@@ -101,6 +101,33 @@ export function isProficient(proficiencies: Set<string>, id: string): boolean {
 /** A race's traits with its lineage applied (a lineage can replace race traits, e.g. Drow darkvision). */
 export function traitsOf(race: Race, subrace?: Subrace): string[] {
   return [...race.traits.filter((t) => !subrace?.replacesTraits?.includes(t)), ...(subrace?.racialTraits ?? [])];
+}
+
+/** Ability bonuses from race, lineage and the race's own picks. */
+export function racialBonuses(race: Race | undefined, subrace: Subrace | undefined, choices: Character['choices']): Partial<Record<Ability, number>> {
+  const out: Partial<Record<Ability, number>> = {};
+  const add = (a: string, n: number) => (out[a as Ability] = (out[a as Ability] ?? 0) + n);
+  const picked = (suffix: string) => Object.entries(choices).flatMap(([k, v]) => (k.endsWith(suffix) ? v : []));
+  for (const b of [...(race?.abilityBonuses ?? []), ...(subrace?.abilityBonuses ?? [])]) add(b.abilityScore, b.bonus);
+  for (const a of picked(':abilityBonusOptions')) add(a, 1);
+  const plus2 = picked(':flexible:plus2');
+  for (const a of plus2) add(a, 2);
+  // The +1 must differ from the +2; a stale matching pick is ignored until re-picked.
+  for (const a of picked(':flexible:plus1')) if (!plus2.includes(a)) add(a, 1);
+  return out;
+}
+
+/** Proficiencies that come with the classes, race and background, before any picks. */
+export function grantedProficiencies(c: Character): string[] {
+  const subrace = c.subrace ? content.subraces.find(c.subrace) : undefined;
+  return [
+    ...c.classes.flatMap((e, i) => {
+      const cls = content.classes.get(e.classId);
+      return i === 0 ? cls.proficiencies : cls.multiClassing.proficiencies;
+    }),
+    ...traitsOf(content.races.get(c.race), subrace).flatMap((t) => content.traits.find(t)?.proficiencies ?? []),
+    ...(content.backgrounds.find(c.background)?.startingProficiencies ?? []),
+  ];
 }
 
 export function derive(character: Character): Sheet {
@@ -143,16 +170,13 @@ export function derive(character: Character): Sheet {
 
   // --- Ability scores ---------------------------------------------------------
   const scores = { ...character.baseScores };
-  for (const b of [...race.abilityBonuses, ...(subrace?.abilityBonuses ?? [])]) scores[b.abilityScore] += b.bonus;
-  for (const a of chosen((k) => k.endsWith(':abilityBonusOptions'))) scores[a as Ability] += 1;
-  for (const a of chosen((k) => k.endsWith(':flexible:plus2'))) scores[a as Ability] += 2;
-  // The +1 must differ from the +2; a stale matching pick is ignored until re-picked.
-  const plus2 = chosen((k) => k.endsWith(':flexible:plus2'));
-  for (const a of chosen((k) => k.endsWith(':flexible:plus1'))) if (!plus2.includes(a)) scores[a as Ability] += 1;
+  for (const [a, n] of Object.entries(racialBonuses(race, subrace, choices))) scores[a as Ability] += n;
   // Steeled and Keen-Eyed: +1 to the chosen ability.
   for (const a of chosen((k) => k.startsWith('feat:') && k.endsWith(':ability'))) scores[a as Ability] += 1;
   for (const a of chosen((k) => k.startsWith('asi:'))) if (a in scores) scores[a as Ability] += 1;
   for (const a of ABILITIES) scores[a] = Math.min(scores[a], 20);
+  // Primal Champion (barbarian 20): +4 Strength and Constitution, to a maximum of 24.
+  if (has('primal-champion')) for (const a of ['str', 'con'] as const) scores[a] = Math.min(scores[a] + 4, 24);
   const itemEffects: ItemEffect[] = character.inventory
     .filter((i) => i.attuned && i.itemId && ITEM_EFFECTS[i.itemId])
     .map((i) => ITEM_EFFECTS[i.itemId!]);
@@ -162,20 +186,23 @@ export function derive(character: Character): Sheet {
   const itemSaveBonus = itemEffects.reduce((n, e) => n + (e.saves ?? 0), 0);
   const mods = Object.fromEntries(ABILITIES.map((a) => [a, modOf(scores[a])])) as Record<Ability, number>;
 
+  // Aura of Protection (paladin 6) covers the paladin too, while conscious.
+  const auraBonus = has('aura-of-protection') && !character.play.conditions.includes('unconscious') ? Math.max(1, mods.cha) : 0;
   const abilities = Object.fromEntries(
     ABILITIES.map((a) => {
-      const saveProficient = cls.savingThrows.includes(a) || featPick('steeled', 'ability').includes(a);
-      return [a, { score: scores[a], mod: mods[a], saveProficient, save: mods[a] + (saveProficient ? profBonus : 0) + itemSaveBonus }];
+      const saveProficient =
+        cls.savingThrows.includes(a) ||
+        featPick('steeled', 'ability').includes(a) ||
+        has('diamond-soul') || // monk 14: every save
+        (a === 'wis' && has('slippery-mind')); // rogue 15
+      return [a, { score: scores[a], mod: mods[a], saveProficient, save: mods[a] + (saveProficient ? profBonus : 0) + itemSaveBonus + auraBonus }];
     }),
   ) as Record<Ability, AbilityLine>;
 
   // --- Proficiencies and skills ------------------------------------------------
   const background = content.backgrounds.find(character.background);
   const proficiencies = new Set<string>([
-    ...cls.proficiencies,
-    ...entries.slice(1).flatMap((e) => e.cls.multiClassing.proficiencies),
-    ...[...traits].flatMap((t) => content.traits.find(t)?.proficiencies ?? []),
-    ...(background?.startingProficiencies ?? []),
+    ...grantedProficiencies(character),
     // Every proficiency pick: class and race skills, background tools, custom-background skills.
     ...chosen((k) => k.includes('proficiencyChoices') || k === 'feature:bonus-proficiencies:skills'),
     ...featPick('skilled', 'proficiencies'),
@@ -342,7 +369,7 @@ export function derive(character: Character): Sheet {
   const pact = slotsIn(casting.find((e) => e.classId === 'warlock')?.row.spellcasting);
   const pactLevel = highest(pact);
 
-  const casters = casting.map((e, i): Spellcasting => {
+  const casters = casting.map((e): Spellcasting => {
     const ability = e.cls.spellcasting!.spellcastingAbility;
     const row = e.row.spellcasting!;
     const preparedLevel = e.classId === 'paladin' ? Math.floor(e.level / 2) : e.level;
@@ -360,7 +387,6 @@ export function derive(character: Character): Sheet {
       saveDc: 8 + profBonus + mods[ability],
       attackBonus: profBonus + mods[ability],
       cantripsKnown: row.cantripsKnown ?? 0,
-      bonusCantrips: i === 0 && traits.has('high-elf-cantrip') ? 1 : 0,
       spellsKnown: row.spellsKnown,
       preparedMax: ['cleric', 'druid', 'paladin', 'wizard'].includes(e.classId)
         ? Math.max(1, mods[ability] + preparedLevel)
@@ -402,6 +428,7 @@ export function derive(character: Character): Sheet {
     resources: resourcesFor({ level, levelIn, features, traits, feats, profBonus, mods, classSpecific: cs }),
     attacks,
     attacksPerAction: 1 + extraAttacks,
+    critOn: has('superior-critical') ? 18 : has('improved-critical') ? 19 : 20,
     sneakAttack: sneak ? `${sneak.diceCount}d${sneak.diceValue}` : undefined,
     spellcasting: casters[0],
     casters,

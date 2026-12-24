@@ -8,7 +8,7 @@
  * .github/workflows/release-apk.yml then downloads the APK and creates the release.
  */
 import { execSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -24,6 +24,9 @@ const builds: Build[] = JSON.parse(
 const build = builds[0];
 const url = build?.artifacts?.buildUrl;
 if (!url?.endsWith('.apk')) throw new Error('No finished Android APK build found on EAS.');
+// A failed or still-running build would otherwise publish the previous one again.
+const { version } = JSON.parse(readFileSync(join(__dirname, '..', 'app.json'), 'utf8')).expo;
+if (build.appVersion !== version) throw new Error(`The newest finished build is ${build.appVersion}, but app.json says ${version}. Wait for its build to finish.`);
 
 const tags = new Set(execSync('git tag', { encoding: 'utf8' }).split('\n'));
 let tag = `v${build.appVersion}`;

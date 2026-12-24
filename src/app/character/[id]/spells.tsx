@@ -5,7 +5,7 @@ import { content, type Spell } from '@/content';
 import { schoolMeta } from '@/content/meta/races';
 import type { Spellcasting } from '@/rules/derive';
 import { d20Plus } from '@/rules/dice';
-import { setConcentration, spendSlot, togglePrepared } from '@/rules/play';
+import { setConcentration, spendResource, spendSlot, togglePrepared } from '@/rules/play';
 import { rollEffects } from '@/rules/rollEffects';
 import { prepKey, spellAccess } from '@/rules/spells';
 import { Button, Section, StatBox, TabBody } from '@/sheet/parts';
@@ -98,10 +98,13 @@ function ClassSpells({ sc, title }: { sc: Spellcasting; title?: string }) {
   // Wizards can ritual-cast any ritual in their spellbook, prepared or not.
   const castable = (spell: Spell) => isReady(spell) || (classId === 'wizard' && canRitual(spell));
 
-  /** Casts a spell, spending the slot if one is given (cantrips have none). */
+  const isArcanum = (spell: Spell) => access.arcanum.includes(spell.index);
+  const arcanumSpent = (spell: Spell) => isArcanum(spell) && (character.play.resourcesSpent[`arcanum-${spell.level}`] ?? 0) > 0;
+
+  /** Casts a spell, spending the slot if one is given (cantrips and Mystic Arcanum have none). */
   const cast = (spell: Spell, slot?: Slot) => {
     update((c) => {
-      let next = slot ? spendSlot(c, slot.level, slot.pact) : c;
+      let next = isArcanum(spell) ? spendResource(c, `arcanum-${spell.level}`) : slot ? spendSlot(c, slot.level, slot.pact) : c;
       if (spell.concentration) next = setConcentration(next, spell.index);
       return next;
     });
@@ -137,7 +140,7 @@ function ClassSpells({ sc, title }: { sc: Spellcasting; title?: string }) {
                   <Pressable style={{ flex: 1 }} onPress={() => setOpen(expanded ? undefined : spell.index)} accessibilityRole="button" accessibilityHint="Shows the spell description">
                     <Text style={styles.spellName}>{spell.name}</Text>
                     <Text style={styles.small}>
-                      {[spell.castingTime, spell.range, spell.duration, spell.concentration ? 'Concentration' : null, spell.ritual ? 'Ritual' : null, isAlways ? 'Always prepared' : null]
+                      {[spell.castingTime, spell.range, spell.duration, spell.concentration ? 'Concentration' : null, spell.ritual ? 'Ritual' : null, isAlways ? 'Always prepared' : null, isArcanum(spell) ? 'Mystic Arcanum: once per long rest' : null]
                         .filter(Boolean)
                         .join(' · ')}
                     </Text>
@@ -156,7 +159,7 @@ function ClassSpells({ sc, title }: { sc: Spellcasting; title?: string }) {
                       </Pressable>
                     ) : null}
                     {castable(spell) ? (
-                      <Pressable accessibilityRole="button" accessibilityLabel={`Cast ${spell.name}`} onPress={() => (spell.level === 0 ? cast(spell) : setCasting(spell))} style={[styles.cast, { borderColor: color }]}>
+                      <Pressable accessibilityRole="button" accessibilityLabel={`Cast ${spell.name}`} disabled={arcanumSpent(spell)} onPress={() => (spell.level === 0 || isArcanum(spell) ? cast(spell) : setCasting(spell))} style={[styles.cast, { borderColor: color }, arcanumSpent(spell) && { opacity: 0.35 }]}>
                         <Text style={[styles.castText, { color }]}>Cast</Text>
                       </Pressable>
                     ) : null}

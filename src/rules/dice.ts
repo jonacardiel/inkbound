@@ -11,7 +11,7 @@ export type RollResult = {
   modifier: number;
   total: number;
   mode: Mode;
-  /** Natural 20 / natural 1 on a d20 roll. */
+  /** A natural 20 (or lower, see `critOn`) / natural 1 on a d20 roll. */
   crit?: 'success' | 'fail';
   /** Why the roll has advantage or disadvantage, when a condition is involved. */
   note?: string;
@@ -44,9 +44,10 @@ const die = (sides: number, rng: Rng) => 1 + Math.floor(rng() * sides);
 
 /**
  * Rolls an expression. Advantage/disadvantage applies to a single d20 term
- * (roll two, keep the higher/lower).
+ * (roll two, keep the higher/lower). `critOn` is the lowest d20 result that is
+ * a critical hit.
  */
-export function roll(expression: string, opts: { label?: string; mode?: Mode; rng?: Rng; critical?: boolean } = {}): RollResult {
+export function roll(expression: string, opts: { label?: string; mode?: Mode; rng?: Rng; critical?: boolean; critOn?: number } = {}): RollResult {
   const rng = opts.rng ?? Math.random;
   const mode = opts.mode ?? 'normal';
   const { terms, modifier } = parse(expression);
@@ -63,7 +64,7 @@ export function roll(expression: string, opts: { label?: string; mode?: Mode; rn
   });
   const total = dice.reduce((sum, d) => sum + d.kept.reduce((a, b) => a + b, 0), modifier);
   const d20 = dice.find((d) => d.sides === 20 && d.kept.length === 1);
-  const crit = d20 ? (d20.kept[0] === 20 ? 'success' : d20.kept[0] === 1 ? 'fail' : undefined) : undefined;
+  const crit = d20 ? (d20.kept[0] >= (opts.critOn ?? 20) ? 'success' : d20.kept[0] === 1 ? 'fail' : undefined) : undefined;
   return { label: opts.label ?? expression, expression, dice, modifier, total, mode, crit, at: Date.now() };
 }
 

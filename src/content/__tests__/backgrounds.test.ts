@@ -44,7 +44,7 @@ describe.each(EXTRA_BACKGROUNDS.map((b) => [b.index, b] as const))('%s', (_, bg)
     const answers: Record<string, string[]> = {};
     for (const ch of mine) {
       expect(ch.options.length).toBeGreaterThan(0);
-      answers[ch.id] = ch.options.slice(0, ch.count).map((o) => o.id);
+      answers[ch.id] = ch.options.filter((o) => !o.granted).slice(0, ch.count).map((o) => o.id);
     }
     const pending = pendingChoices({ ...c, choices: answers }, { includeEquipment: true }).filter((ch) => ch.id.startsWith('background:'));
     expect(pending).toEqual([]);

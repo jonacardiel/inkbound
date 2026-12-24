@@ -29,6 +29,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npx tsc --noEmit
       - run: npx jest --ci
       - run: npx expo export -p web
       - run: npx tsx scripts/prepare-web.ts

@@ -12,7 +12,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { registerOffline } from '@/state/offline';
 import { checkForAppUpdate } from '@/state/updates';
-import { fonts, usePalette } from '@/ui/theme';
+import { SaveWarning } from '@/ui/SaveWarning';
+import { fonts, palettes } from '@/ui/theme';
 import { UpdateScreen } from '@/ui/UpdateScreen';
 
 // Any screen that throws shows a "Something went wrong" page instead of a blank screen.
@@ -22,7 +23,7 @@ SplashScreen.preventAutoHideAsync();
 registerOffline();
 
 export default function RootLayout() {
-  const palette = usePalette();
+  const palette = palettes.dark;
   const [loaded] = useFonts({
     OldStandardTT_400Regular,
     OldStandardTT_700Bold,
@@ -43,7 +44,8 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: palette.table }}>
-      <StatusBar style={palette.table === '#16120F' ? 'light' : 'dark'} />
+      <StatusBar style="light" />
+      <SaveWarning />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: palette.table },

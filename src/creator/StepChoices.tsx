@@ -1,8 +1,6 @@
 import { View } from 'react-native';
 
-import { content } from '@/content';
 import { useCreator, type StepId } from '@/creator/useCreator';
-import type { Choice } from '@/rules/choices';
 import { isProficient } from '@/rules/derive';
 import { ChoicePicker } from '@/ui/ChoicePicker';
 import { space } from '@/ui/theme';
@@ -11,9 +9,9 @@ import { space } from '@/ui/theme';
  * Renders every choice belonging to a step. `subrace` and `subclass` live on
  * the draft itself rather than in `choices`, so they are mapped here.
  */
-export function StepChoices({ step, filter, locked }: { step: StepId; filter?: (c: Choice) => boolean; locked?: Set<string> }) {
+export function StepChoices({ step }: { step: StepId }) {
   const { draft, sheet, stepChoices, setChoice, set, color } = useCreator();
-  const list = stepChoices(step).filter(filter ?? (() => true));
+  const list = stepChoices(step);
   if (!list.length) return null;
 
   const values: Record<string, string[]> = {
@@ -27,9 +25,6 @@ export function StepChoices({ step, filter, locked }: { step: StepId; filter?: (
     else setChoice(id, v);
   };
 
-  // Languages the race already grants are shown as known rather than offered again.
-  const race = draft.race ? content.races.find(draft.race) : undefined;
-  const allLocked = new Set([...(locked ?? []), ...(race?.languages ?? [])]);
   const proficient = sheet ? (id: string) => isProficient(sheet.proficiencies, id) : undefined;
 
   return (
@@ -41,7 +36,6 @@ export function StepChoices({ step, filter, locked }: { step: StepId; filter?: (
           choices={values}
           onChange={onChange}
           color={color}
-          locked={allLocked}
           isProficient={proficient}
         />
       ))}

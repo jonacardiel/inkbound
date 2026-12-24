@@ -3,17 +3,15 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { classLevel, content, subclassLevel, type Ability } from '@/content';
-import type { Character } from '@/rules/character';
-import { allChoices, pendingChoices, subclassChoiceId, type Choice } from '@/rules/choices';
-import { derive, isProficient } from '@/rules/derive';
+import { classLevel, content, subclassLevel } from '@/content';
+import { choicesToShow, pendingChoices, withPicks } from '@/rules/choices';
+import { derive } from '@/rules/derive';
 import { roll } from '@/rules/dice';
 import { multiclassBlock, totalLevel } from '@/rules/multiclass';
 import { levelUp } from '@/rules/play';
 import { useCharacters } from '@/state/characters';
 import { signedNumber } from '@/ui/AbilityMedallion';
-import { AsiPicker } from '@/ui/AsiPicker';
-import { ChoicePicker } from '@/ui/ChoicePicker';
+import { ChoiceList } from '@/ui/ChoiceList';
 import { classColors, fonts, palettes, space } from '@/ui/theme';
 
 const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
@@ -26,9 +24,8 @@ export default function LevelUp() {
   const character = useCharacters((s) => s.characters[id]);
   const save = useCharacters((s) => s.save);
   const [hp, setHp] = useState<{ mode: 'average' | 'roll'; value: number }>();
-  const [choices, setChoices] = useState<Record<string, string[]>>({});
-  /** Subclass picks made here, by class. */
-  const [subclasses, setSubclasses] = useState<Record<string, string>>({});
+  /** Picks made here, by choice id. */
+  const [picks, setPicks] = useState<Record<string, string[]>>({});
   /** The class gaining this level; the starting class unless changed. */
   const [pickedClass, setPickedClass] = useState<string>();
   const [showOthers, setShowOthers] = useState(false);
@@ -43,11 +40,7 @@ export default function LevelUp() {
     const average = cls.hitDie / 2 + 1;
     // The character as it will be after this level-up, with the picks so far.
     const leveled = levelUp(character, hp?.value ?? average, classId);
-    const preview: Character = {
-      ...leveled,
-      classes: leveled.classes.map((e) => ({ ...e, subclassId: subclasses[e.classId] ?? e.subclassId })),
-      choices: { ...leveled.choices, ...choices },
-    };
+    const preview = withPicks(leveled, picks);
     const after = derive(preview);
     const sub = preview.classes.find((e) => e.classId === classId)?.subclassId;
     const featureIds = [...classLevel(classId, newClassLevel).features, ...(sub ? subclassLevel(sub, newClassLevel)?.features ?? [] : [])];
@@ -56,12 +49,9 @@ export default function LevelUp() {
       .map((f) => content.features.find(f))
       .filter((f): f is NonNullable<typeof f> => Boolean(f));
     const pending = pendingChoices(preview);
-    // Options reflect the picks made on this screen (e.g. a fighting style taken here isn't offered again as a feat).
-    const current = new Map(allChoices(preview).map((c) => [c.id, c]));
-    // Everything that was open before this screen's picks, answered since or not, plus picks those unlocked.
-    const levelChoices = [...new Map([...pendingChoices(leveled), ...pending].map((c) => [c.id, current.get(c.id) ?? c])).values()];
+    const levelChoices = choicesToShow(leveled, preview);
     return { cls, before, after, newLevel, newClassLevel, average, preview, features, pending, levelChoices };
-  }, [character, hp, choices, subclasses, pickedClass]);
+  }, [character, hp, picks, pickedClass]);
 
   if (!character || !view) return <View style={styles.screen} />;
   const { cls, before, after, newLevel, newClassLevel, average, preview, features, pending, levelChoices } = view;
@@ -74,29 +64,17 @@ export default function LevelUp() {
     if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
   };
 
-  const values: Record<string, string[]> = {
-    ...preview.choices,
-    ...Object.fromEntries(preview.classes.map((e) => [subclassChoiceId(preview, e.classId), e.subclassId ? [e.subclassId] : []])),
-  };
-  const onChange = (choiceId: string, v: string[]) => {
-    const subclassOf = preview.classes.find((e) => subclassChoiceId(preview, e.classId) === choiceId);
-    if (subclassOf) setSubclasses((s) => ({ ...s, [subclassOf.classId]: v[0] }));
-    else setChoices((c) => ({ ...c, [choiceId]: v }));
-  };
   // Picks belong to the class being leveled, so switching class starts them over.
   const pickClass = (classId: string) => {
     if (classId === cls.index) return;
     setPickedClass(classId);
     setHp(undefined);
-    setChoices({});
-    setSubclasses({});
+    setPicks({});
   };
   const owned = character.classes.map((e) => ({ id: e.classId, label: `${content.classes.get(e.classId).name} ${e.level} → ${e.level + 1}`, block: undefined as string | undefined }));
   const others = content.classes.all
     .filter((c) => !character.classes.some((e) => e.classId === c.index))
     .map((c) => ({ id: c.index, label: `${c.name} 1`, block: multiclassBlock(character, before, c.index) }));
-  const picked = new Set(Object.values(preview.choices).flat());
-  const locked = new Set([...after.proficiencies].filter((p) => p.startsWith('skill-') && !picked.has(p)));
 
   const confirm = () => {
     save(preview);
@@ -121,21 +99,6 @@ export default function LevelUp() {
     after.sneakAttack && after.sneakAttack !== before.sneakAttack ? `Sneak Attack ${after.sneakAttack}` : null,
     after.attacksPerAction > before.attacksPerAction ? `${after.attacksPerAction} attacks per Attack action` : null,
   ].filter(Boolean) as string[];
-
-  const renderChoice = (choice: Choice) =>
-    choice.id.startsWith('asi:') ? (
-      <AsiPicker
-        key={choice.id}
-        choice={choice}
-        value={preview.choices[choice.id] ?? []}
-        onChange={(v) => onChange(choice.id, v)}
-        // Scores before this ASI, so the picker can cap them at 20.
-        scores={Object.fromEntries(Object.entries(derive({ ...preview, choices: { ...preview.choices, [choice.id]: [] } }).abilities).map(([a, l]) => [a, l.score])) as Record<Ability, number>}
-        color={color}
-      />
-    ) : (
-      <ChoicePicker key={choice.id} choice={choice} choices={values} onChange={onChange} color={color} locked={locked} isProficient={(i) => isProficient(after.proficiencies, i)} />
-    );
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.body}>
@@ -205,11 +168,7 @@ export default function LevelUp() {
         </Section>
       ) : null}
 
-      {levelChoices.map((choice) => (
-        <View key={choice.id} style={styles.choiceBlock}>
-          {renderChoice(choice)}
-        </View>
-      ))}
+      <ChoiceList character={preview} choices={levelChoices} onPick={(choiceId, v) => setPicks((p) => ({ ...p, [choiceId]: v }))} color={color} />
 
       <Pressable
         accessibilityRole="button"
@@ -268,7 +227,6 @@ const styles = StyleSheet.create({
   feature: { borderLeftWidth: 3, paddingLeft: space.md, gap: 4, paddingVertical: 2 },
   featureName: { fontFamily: fonts.bodyBold, fontSize: 16, color: palettes.dark.ink },
   change: { fontFamily: fonts.body, fontSize: 15, color: palettes.dark.ink },
-  choiceBlock: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palettes.dark.rule, paddingTop: space.lg },
   confirm: { minHeight: 56, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   confirmText: { fontFamily: fonts.bodyBold, fontSize: 18, color: palettes.dark.table },
 });

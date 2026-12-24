@@ -16,6 +16,8 @@ export default function Combat() {
   const roll = useRolls((r) => r.roll);
   // Remember whether the last attack roll per weapon was a natural 20, so damage doubles its dice.
   const [crits, setCrits] = useState<Record<string, boolean>>({});
+  // Sneak Attack dice double too, whichever weapon scored the hit.
+  const [lastHitCrit, setLastHitCrit] = useState(false);
   const rage = sheet.resources.find((r) => r.id === 'rage');
 
   return (
@@ -35,7 +37,8 @@ export default function Combat() {
                 accessibilityRole="button"
                 accessibilityLabel={`${atk.name} attack roll ${signedNumber(atk.toHit)}`}
                 onPress={() => {
-                  const r = roll(d20Plus(atk.toHit), `${atk.name} attack`, { effects: rollEffects(character.play, { type: 'attack' }) });
+                  const r = roll(d20Plus(atk.toHit), `${atk.name} attack`, { critOn: sheet.critOn, effects: rollEffects(character.play, { type: 'attack' }) });
+                  setLastHitCrit(r.crit === 'success');
                   setCrits((c) => ({ ...c, [atk.name]: r.crit === 'success' }));
                 }}
                 style={({ pressed }) => [styles.pill, { borderColor: color }, pressed && { opacity: 0.7 }]}>
@@ -58,7 +61,15 @@ export default function Combat() {
           );
         })}
         {sheet.sneakAttack ? (
-          <Button label={`Sneak Attack ${sheet.sneakAttack}`} color={color} onPress={() => roll(sheet.sneakAttack!, 'Sneak Attack')} />
+          <Button
+            label={`Sneak Attack ${sheet.sneakAttack}${lastHitCrit ? ' (critical: dice doubled)' : ''}`}
+            color={color}
+            kind={lastHitCrit ? 'solid' : 'outline'}
+            onPress={() => {
+              roll(sheet.sneakAttack!, `Sneak Attack${lastHitCrit ? ' (critical)' : ''}`, { critical: lastHitCrit });
+              setLastHitCrit(false);
+            }}
+          />
         ) : null}
       </Section>
 

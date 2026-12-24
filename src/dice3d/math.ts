@@ -42,7 +42,6 @@ export function normalize(a: Vec3): Vec3 {
   return [a[0] / l, a[1] / l, a[2] / l];
 }
 
-export const IDENTITY: Quat = [0, 0, 0, 1];
 
 export function quatMul(a: Quat, b: Quat): Quat {
   'worklet';

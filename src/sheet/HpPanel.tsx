@@ -38,12 +38,13 @@ export function HpPanel() {
         </View>
         <Text style={styles.caption}>HIT POINTS</Text>
       </Pressable>
-      <HpPad visible={open} onClose={() => setOpen(false)} />
+      {/* Mounted only while open, so a dismissed note or a half-typed number is gone next time. */}
+      {open ? <HpPad onClose={() => setOpen(false)} /> : null}
     </>
   );
 }
 
-function HpPad({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+function HpPad({ onClose }: { onClose: () => void }) {
   const s = useSheet()!;
   const insets = useSafeAreaInsets();
   const [entry, setEntry] = useState('');
@@ -74,7 +75,13 @@ function HpPad({ visible, onClose }: { visible: boolean; onClose: () => void }) 
           .filter(Boolean)
           .join(' '),
       );
-    } else if (currentHp(result.character) === 0) notes.push('You are at 0 HP. Damage while down counts as a failed death saving throw.');
+    } else if (result.deathSaveFailures) {
+      notes.push(
+        result.deathSaveFailures >= 3
+          ? 'You are hit while down. That is your third failed death saving throw: your character has died.'
+          : `You are hit while down: that is a failed death saving throw (${result.deathSaveFailures} of 3). If it was a critical hit it counts as two, so tap one more Failures circle.`,
+      );
+    }
     if (result.concentrationDc) {
       const spell = content.spells.find(s.character.play.concentration!)?.name ?? 'your spell';
       notes.push(`Concentration: make a DC ${result.concentrationDc} Constitution save to keep ${spell}.`);
@@ -83,7 +90,7 @@ function HpPad({ visible, onClose }: { visible: boolean; onClose: () => void }) 
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
       <View style={[styles.pad, { paddingBottom: insets.bottom + space.lg }]}>
         {notice ? (

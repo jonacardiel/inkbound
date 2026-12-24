@@ -18,6 +18,21 @@ export function Portrait({ portrait, race, name, color, style }: { portrait?: st
   return <ArtImage kind="portraits" id={id} name={name} color={color} style={style} />;
 }
 
+/**
+ * Web can't keep files, so the photo is stored inline with the hero. Browsers
+ * allow about 5 MB in total, so it's cropped to a 600x800 JPEG (about 0.1 MB).
+ */
+async function shrinkForWeb(uri: string): Promise<string> {
+  const photo = await createImageBitmap(await (await fetch(uri)).blob());
+  const canvas = document.createElement('canvas');
+  canvas.width = 600;
+  canvas.height = 800;
+  const scale = Math.max(canvas.width / photo.width, canvas.height / photo.height);
+  const [w, h] = [photo.width * scale, photo.height * scale];
+  canvas.getContext('2d')!.drawImage(photo, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+  return canvas.toDataURL('image/jpeg', 0.8);
+}
+
 /** Lets the player pick a race-matched engraving or their own photo. */
 export function PortraitPicker({ race, value, onChange, color }: { race: string; value?: string; onChange: (portrait: string) => void; color: string }) {
   const options = [1, 2, 3, 4].map((n) => `art:${race}-${n}`);
@@ -29,13 +44,11 @@ export function PortraitPicker({ race, value, onChange, color }: { race: string;
       allowsEditing: true,
       aspect: [3, 4],
       quality: 0.6,
-      // Web can't keep files, so the photo is stored inline.
-      base64: Platform.OS === 'web',
     });
     if (result.canceled) return;
     const asset = result.assets[0];
     if (Platform.OS === 'web') {
-      onChange(asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri);
+      onChange(await shrinkForWeb(asset.uri));
       return;
     }
     // The picker's file is temporary; copy it somewhere permanent.

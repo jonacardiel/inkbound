@@ -4,7 +4,7 @@ import { content } from '@/content';
 import type { ArtKind } from '@/content/art/manifest';
 import { describe } from '@/content/describe';
 import { schoolMeta } from '@/content/meta/races';
-import type { Choice, ChoiceOption } from '@/rules/choices';
+import { validPicks, type Choice, type ChoiceOption } from '@/rules/choices';
 import { ArtImage } from '@/ui/ArtImage';
 import { ReadMore } from '@/ui/ReadMore';
 import { fonts, palettes, space } from '@/ui/theme';
@@ -15,8 +15,6 @@ type Props = {
   choices: Record<string, string[]>;
   onChange: (choiceId: string, values: string[]) => void;
   color: string;
-  /** Options the character already has from elsewhere (shown locked, e.g. a skill from race). */
-  locked?: Set<string>;
   /** Proficiency check for gated options like "a warhammer (if proficient)". */
   isProficient?: (id: string) => boolean;
 };
@@ -26,13 +24,12 @@ type Props = {
  * bundles ("(a) chain mail or (b) leather armor, longbow...") get A-vs-B cards
  * that reveal their own sub-picks.
  */
-export function ChoicePicker({ choice, choices, onChange, color, locked, isProficient }: Props) {
-  const selected = choices[choice.id] ?? [];
+export function ChoicePicker({ choice, choices, onChange, color, isProficient }: Props) {
+  const selected = validPicks(choice, choices[choice.id]);
   const remaining = choice.count - selected.length;
   const isBundle = choice.options.some((o) => o.items || o.subChoices);
 
   const toggle = (id: string) => {
-    if (locked?.has(id)) return;
     if (selected.includes(id)) onChange(choice.id, selected.filter((s) => s !== id));
     else if (choice.count === 1) onChange(choice.id, [id]);
     else if (remaining > 0) onChange(choice.id, [...selected, id]);
@@ -42,8 +39,8 @@ export function ChoicePicker({ choice, choices, onChange, color, locked, isProfi
     <View style={styles.block}>
       <View style={styles.header}>
         <Text style={styles.label}>{choice.label}</Text>
-        <Text style={[styles.counter, { color: remaining > 0 ? color : palettes.dark.inkMuted }]}>
-          {remaining > 0 ? `Pick ${remaining}${choice.count > 1 && selected.length ? ' more' : ''}` : '✓'}
+        <Text style={[styles.counter, { color: remaining !== 0 ? color : palettes.dark.inkMuted }]}>
+          {remaining > 0 ? `Pick ${remaining}${choice.count > 1 && selected.length ? ' more' : ''}` : remaining < 0 ? `Remove ${-remaining}` : '✓'}
         </Text>
       </View>
       {isBundle ? (
@@ -70,7 +67,7 @@ export function ChoicePicker({ choice, choices, onChange, color, locked, isProfi
               view={choice.view}
               id={option.id}
               selected={selected.includes(option.id)}
-              locked={locked?.has(option.id) ?? false}
+              locked={option.granted ?? false}
               disabled={remaining <= 0 && choice.count > 1 && !selected.includes(option.id)}
               onPress={() => toggle(option.id)}
               color={color}

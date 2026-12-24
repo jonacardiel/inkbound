@@ -80,7 +80,7 @@ test('Dwarves choose a lineage; Dragonborn choose an ancestry', () => {
 });
 
 test('Rogue expertise flattens to "pick 2"', () => {
-  const rogue = character({ classes: [{ classId: 'rogue', level: 1 }] });
+  const rogue = character({ classes: [{ classId: 'rogue', level: 1 }], choices: { 'class:rogue:proficiencyChoices:0': ['skill-stealth'] } });
   const expertise = pendingChoices(rogue).find((c) => c.id === 'feature:rogue-expertise-1:expertiseOptions')!;
   expect(expertise.count).toBe(2);
   expect(expertise.options.map((o) => o.id)).toContain('skill-stealth');

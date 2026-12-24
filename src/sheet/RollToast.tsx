@@ -33,7 +33,7 @@ export function RollToast({ color }: { color: string }) {
       <Pressable
         onPress={dismiss}
         accessibilityRole="button"
-        accessibilityLabel={`${latest.label}: ${latest.autoFail ? `fails automatically, ${latest.autoFail}` : latest.total}${latest.crit === 'success' ? ', natural 20' : latest.crit === 'fail' ? ', natural 1' : ''}${latest.note ? `. ${latest.note}` : ''}. Tap to dismiss.`}
+        accessibilityLabel={`${latest.label}: ${latest.autoFail ? `fails automatically, ${latest.autoFail}` : latest.total}${latest.crit === 'success' ? `, ${critLabel(latest)}` : latest.crit === 'fail' ? ', natural 1' : ''}${latest.note ? `. ${latest.note}` : ''}. Tap to dismiss.`}
         accessibilityLiveRegion="polite"
         style={[styles.toast, { borderColor: latest.crit === 'success' ? color : latest.crit === 'fail' || latest.autoFail ? '#C23B3B' : palettes.dark.rule }]}>
         <View style={{ flex: 1 }}>
@@ -83,10 +83,13 @@ function Total({ result, color }: { result: RollResult; color: string }) {
   return (
     <View style={styles.totalWrap}>
       <Text style={[styles.total, { color: settled ? critColor : palettes.dark.inkMuted }]}>{shown}</Text>
-      {settled && result.crit ? <Text style={[styles.crit, { color: critColor }]}>{result.crit === 'success' ? 'NAT 20' : 'NAT 1'}</Text> : null}
+      {settled && result.crit ? <Text style={[styles.crit, { color: critColor }]}>{result.crit === 'success' ? critLabel(result).toUpperCase() : 'NAT 1'}</Text> : null}
     </View>
   );
 }
+
+/** Champions also crit on a 19 or 18, which isn't a "nat 20". */
+const critLabel = (r: RollResult) => (r.dice.some((d) => d.sides === 20 && d.kept[0] === 20) ? 'nat 20' : 'critical');
 
 function breakdown(r: RollResult): string {
   const dice = r.dice

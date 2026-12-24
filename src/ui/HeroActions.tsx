@@ -4,11 +4,9 @@ import { Modal, Pressable, StyleSheet, Text } from 'react-native';
 
 import type { Character } from '@/rules/character';
 import { backupFileName, toBackup } from '@/state/backup';
-import { useCharacters } from '@/state/characters';
+import { newId, useCharacters } from '@/state/characters';
 import { saveJson } from '@/state/files';
 import { fonts, palettes, space } from '@/ui/theme';
-
-const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 /** Long-press menu for a hero on the roster: open, duplicate, back up, delete (with confirmation). */
 export function HeroActions({ character, color, onClose }: { character?: Character; color: string; onClose: () => void }) {

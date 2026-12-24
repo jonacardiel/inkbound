@@ -25,7 +25,7 @@ const cleric: Character = {
 };
 const choice = (id: string): Choice => allChoices(cleric, { includeEquipment: true }).find((c) => c.id === id)!;
 
-function Harness(props: { choice: Choice; locked?: Set<string>; isProficient?: (id: string) => boolean }) {
+function Harness(props: { choice: Choice; isProficient?: (id: string) => boolean }) {
   const [choices, setChoices] = useState<Record<string, string[]>>({});
   return (
     <>
@@ -39,7 +39,7 @@ function Harness(props: { choice: Choice; locked?: Set<string>; isProficient?: (
 const ChoiceState = ({ id, values }: { id: string; values: string[] }) => <Text>{`${id}=${values.join(',')}`}</Text>;
 
 test('skills: picks up to the limit, then other options are disabled', async () => {
-  await render(<Harness choice={choice('class:cleric:proficiencyChoices:0')} locked={new Set(['skill-insight', 'skill-religion'])} />);
+  await render(<Harness choice={choice('class:cleric:proficiencyChoices:0')} />);
   expect(screen.getByText('Pick 2')).toBeTruthy();
   await fireEvent.press(screen.getByLabelText('Medicine'));
   expect(screen.getByText('Pick 1 more')).toBeTruthy();
@@ -53,8 +53,8 @@ test('skills: picks up to the limit, then other options are disabled', async () 
   expect(screen.getByText('class:cleric:proficiencyChoices:0=skill-history')).toBeTruthy();
 });
 
-test('locked options are shown as granted and cannot be toggled', async () => {
-  await render(<Harness choice={choice('class:cleric:proficiencyChoices:0')} locked={new Set(['skill-insight'])} />);
+test('skills from the background are shown as granted and cannot be toggled', async () => {
+  await render(<Harness choice={choice('class:cleric:proficiencyChoices:0')} />);
   await fireEvent.press(screen.getByLabelText('Insight, already granted'));
   expect(screen.queryByText(/skill-insight/)).toBeNull();
 });

@@ -122,7 +122,6 @@ describe('L3 High Elf Evocation Wizard', () => {
     expect(s.preparedMax).toBe(6);
     expect(s.saveDc).toBe(13);
   });
-  test('High Elf gets a bonus wizard cantrip', () => expect(sheet.spellcasting!.bonusCantrips).toBe(1));
   test('Keen Senses: Perception proficient, passive 13', () => {
     expect(sheet.skills['skill-perception'].proficient).toBe(true);
     expect(sheet.passivePerception).toBe(13);

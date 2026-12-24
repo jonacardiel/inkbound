@@ -8,21 +8,19 @@ type Props = {
   label: string;
   /** Tapping a filled pip spends one; tapping a hollow pip restores one. */
   onChange?: (spent: number) => void;
-  /** Screen-reader summary; defaults to "N of M available". */
-  summary?: string;
 };
 
 /**
  * A row of pips for spell slots and limited-use resources. Filled = available.
  * Large pools (over 12, e.g. Lay on Hands) should use a number instead.
  */
-export function Pips({ max, spent, color, label, onChange, summary }: Props) {
+export function Pips({ max, spent, color, label, onChange }: Props) {
   const available = max - spent;
   return (
     <View
       style={styles.row}
       accessible={!onChange}
-      accessibilityLabel={summary ?? `${label}: ${available} of ${max} available`}>
+      accessibilityLabel={`${label}: ${available} of ${max}`}>
       {Array.from({ length: max }, (_, i) => {
         const filled = i < available;
         return (
@@ -31,7 +29,7 @@ export function Pips({ max, spent, color, label, onChange, summary }: Props) {
             disabled={!onChange}
             hitSlop={6}
             accessibilityRole="button"
-            accessibilityLabel={`${label} ${i + 1}, ${filled ? 'available' : 'spent'}`}
+            accessibilityLabel={`${label} ${i + 1}, ${filled ? 'filled' : 'empty'}`}
             onPress={() => onChange?.(filled ? spent + 1 : spent - 1)}
             style={[styles.pip, { borderColor: color, backgroundColor: filled ? color : 'transparent' }]}
           />

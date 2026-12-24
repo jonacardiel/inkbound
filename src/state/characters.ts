@@ -5,6 +5,8 @@ import { persist } from 'zustand/middleware';
 import type { Character } from '@/rules/character';
 import { persistStorage } from '@/state/storage';
 
+export const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
 type CharactersState = {
   characters: Record<string, Character>;
   save: (character: Character) => void;

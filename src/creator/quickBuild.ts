@@ -2,7 +2,7 @@
 // new player can go straight from race + class to a playable character.
 import { ABILITIES, content, type Ability } from '@/content';
 import { classMeta } from '@/content/meta/classes';
-import { pendingChoices, type Choice } from '@/rules/choices';
+import { pendingChoices, validPicks, type Choice } from '@/rules/choices';
 import { isProficient, derive } from '@/rules/derive';
 import { withStartingGear } from '@/rules/creation';
 import { draftToCharacter, type Draft } from '@/state/draft';
@@ -39,9 +39,8 @@ function scoreOf(id: string, order: Ability[], classId?: string): number {
 
 function fill(d: Draft, choice: Choice): Draft {
   const character = draftToCharacter(d, 'draft', true)!;
-  const known = new Set([...content.races.get(d.race!).languages]);
   const sheet = d.classId ? derive(withStartingGear(character)) : undefined;
-  const taken = new Set(d.choices[choice.id] ?? []);
+  const taken = new Set(validPicks(choice, d.choices[choice.id]));
   const order = priority(d);
 
   if (choice.id === 'subrace') return { ...d, subrace: choice.options[0].id };
@@ -63,8 +62,8 @@ function fill(d: Draft, choice: Choice): Draft {
   }
 
   const candidates = choice.options
+    .filter((o) => !taken.has(o.id) && !o.granted)
     .map((o) => o.id)
-    .filter((id) => !taken.has(id) && !known.has(id) && !(sheet?.proficiencies.has(id) && id.startsWith('skill-')))
     // Never spend an ASI-style pick on a feat by default.
     .filter((id) => !content.feats.find(id))
     // A flexible +1 must go to a different ability than the +2 picked in this same pass.

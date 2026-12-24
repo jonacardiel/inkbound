@@ -41,11 +41,11 @@ describe('Eldritch Invocations', () => {
     expect(names(warlock(5, { 'feature:pact-boon:subfeatureOptions': ['pact-of-the-blade'] }))).toContain('thirsting-blade');
   });
 
-  test('an earlier Warlock is asked for them, and a pick stays removable after its requirement is dropped', () => {
+  test('an earlier Warlock is asked for them, and again when a requirement is dropped', () => {
     expect(pendingChoices(warlock(3)).map((c) => c.id)).toContain(INVOCATIONS);
     const picks = ['eldritch-invocation-agonizing-blast', 'eldritch-invocation-devils-sight'];
     expect(pendingChoices(warlock(2, { ...BLAST, [INVOCATIONS]: picks })).map((c) => c.id)).not.toContain(INVOCATIONS);
-    expect(names(warlock(2, { [INVOCATIONS]: picks }))).toContain('agonizing-blast');
+    expect(pendingChoices(warlock(2, { [INVOCATIONS]: picks })).map((c) => c.id)).toContain(INVOCATIONS);
   });
 
   test('Beguiling Influence grants Deception and Persuasion', () => {

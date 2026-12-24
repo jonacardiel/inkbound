@@ -8,12 +8,10 @@ import { ABILITIES, content } from '@/content';
 import { StepScreen } from '@/creator/StepScreen';
 import { STEPS, useCreator } from '@/creator/useCreator';
 import { finalizeCharacter } from '@/rules/creation';
-import { useCharacters } from '@/state/characters';
+import { newId, useCharacters } from '@/state/characters';
 import { signedNumber } from '@/ui/AbilityMedallion';
 import { ArtCard } from '@/ui/ArtCard';
 import { fonts, palettes, space } from '@/ui/theme';
-
-const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 export default function ReviewStep() {
   const { draft, character, sheet, color, steps, needsAttention, reset } = useCreator();
