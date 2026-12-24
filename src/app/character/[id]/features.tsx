@@ -15,7 +15,6 @@ const HIDDEN = /^(ability-score-improvement|.*-subclass|.*-ability-score-improve
 export default function Features() {
   const { character, sheet, color } = useSheet()!;
   const [open, setOpen] = useState<string>();
-  const cls = content.classes.get(character.classes[0].classId);
   const background = content.backgrounds.find(character.background);
   // Picks made for features (fighting style, expertise...) are shown with their feature.
   const picks = (featureId: string) =>
@@ -57,9 +56,11 @@ export default function Features() {
   return (
     <TabBody>
       <ResourceList />
-      <Section title={`${cls.name} features`}>
-        {features.map((f) => item(f.index, f.name, `Level ${f.level}${f.subclass ? ` · ${content.subclasses.get(f.subclass).name}` : ''}`, f.desc, picks(f.index)))}
-      </Section>
+      {character.classes.map((e) => (
+        <Section key={e.classId} title={`${content.classes.get(e.classId).name} features`}>
+          {features.filter((f) => f.class === e.classId).map((f) => item(f.index, f.name, `Level ${f.level}${f.subclass ? ` · ${content.subclasses.get(f.subclass).name}` : ''}`, f.desc, picks(f.index)))}
+        </Section>
+      ))}
       <Section title="Racial traits">
         {traits.map((t) =>
           // Show the pick for traits with options (Giant Ancestry boon, Draconic Ancestry color).

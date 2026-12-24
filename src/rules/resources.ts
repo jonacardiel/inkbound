@@ -5,8 +5,10 @@ import type { Ability, Level } from '@/content';
 export type Resource = { id: string; name: string; max: number; reset: 'short' | 'long' };
 
 export type ResourceContext = {
-  classId: string;
+  /** Total character level. */
   level: number;
+  /** Level in one class, 0 if the character doesn't have it. */
+  levelIn: (classId: string) => number;
   features: Set<string>;
   traits: Set<string>;
   feats: Set<string>;
@@ -33,11 +35,12 @@ export function resourcesFor(ctx: ResourceContext): Resource[] {
   }
   // Cleric and Paladin
   if (f.has('channel-divinity-1-rest')) add('channel-divinity', 'Channel Divinity', num(cs.channelDivinityCharges), 'short');
-  if (f.has('channel-divinity') && ctx.classId === 'paladin') add('channel-divinity', 'Channel Divinity', 1, 'short');
+  // Cleric/Paladin: a second Channel Divinity adds effects, not uses.
+  else if (f.has('channel-divinity')) add('channel-divinity', 'Channel Divinity', 1, 'short');
   if (f.has('divine-sense')) add('divine-sense', 'Divine Sense', 1 + mods.cha, 'long');
-  if (f.has('lay-on-hands')) add('lay-on-hands', 'Lay on Hands (HP pool)', 5 * level, 'long');
+  if (f.has('lay-on-hands')) add('lay-on-hands', 'Lay on Hands (HP pool)', 5 * ctx.levelIn('paladin'), 'long');
   // Druid
-  if ([...f].some((id) => id.startsWith('wild-shape'))) add('wild-shape', 'Wild Shape', level >= 20 ? 9999 : 2, 'short');
+  if ([...f].some((id) => id.startsWith('wild-shape'))) add('wild-shape', 'Wild Shape', ctx.levelIn('druid') >= 20 ? 9999 : 2, 'short');
   // Fighter
   if (f.has('second-wind')) add('second-wind', 'Second Wind', 1, 'short');
   add('action-surge', 'Action Surge', num(cs.actionSurges), 'short');

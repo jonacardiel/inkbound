@@ -3,6 +3,7 @@ import { content } from '@/content';
 
 import type { Character, PlayState } from './character';
 import { derive, type Sheet } from './derive';
+import { totalLevel } from './multiclass';
 
 const withPlay = (c: Character, play: Partial<PlayState>): Character => ({ ...c, play: { ...c.play, ...play } });
 
@@ -71,9 +72,10 @@ export function setTempHp(c: Character, amount: number): Character {
   return withPlay(c, { tempHp: Math.max(c.play.tempHp, amount) });
 }
 
-export function spendSlot(c: Character, spellLevel: number): Character {
+/** Spends a slot. `pact` picks the warlock's pact slots, the default when there are no others. */
+export function spendSlot(c: Character, spellLevel: number, pact?: boolean): Character {
   const sc = derive(c).spellcasting;
-  if (sc?.pactSlots && sc.pactSlots.level > 0) {
+  if (sc?.pactSlots && (pact ?? sc.slots.every((n) => n === 0))) {
     if (c.play.pactSlotsSpent >= sc.pactSlots.count) throw new Error('No pact slots left');
     return withPlay(c, { pactSlotsSpent: c.play.pactSlotsSpent + 1 });
   }
@@ -92,19 +94,38 @@ export function spendResource(c: Character, id: string, amount = 1): Character {
   return withPlay(c, { resourcesSpent: { ...c.play.resourcesSpent, [id]: spent } });
 }
 
+/** Hit dice by size with how many are left, the starting class's first. */
+export function hitDiceLeft(c: Character, sheet: Sheet = derive(c)): { die: number; total: number; left: number }[] {
+  return sheet.hitDice.map((p, i) => ({ ...p, left: p.total - (i === 0 ? c.play.hitDiceSpent : c.play.otherHitDiceSpent?.[p.die] ?? 0) }));
+}
+
+/** Stores how many dice of each pool are left. */
+function withHitDice(c: Character, pools: { die: number; total: number; left: number }[]): Character {
+  const [first, ...others] = pools;
+  return withPlay(c, {
+    hitDiceSpent: first.total - first.left,
+    ...(others.length ? { otherHitDiceSpent: Object.fromEntries(others.map((p) => [p.die, p.total - p.left])) } : {}),
+  });
+}
+
 /**
  * Short rest: spend hit dice (each roll + CON mod heals), and recover
- * short-rest resources and pact slots.
+ * short-rest resources and pact slots. `dice` is each roll's die size, the
+ * starting class's when left out; rolls beyond the dice left are ignored.
  */
-export function shortRest(c: Character, hitDiceRolls: number[] = []): Character {
+export function shortRest(c: Character, hitDiceRolls: number[] = [], dice: number[] = []): Character {
   const sheet = derive(c);
-  const available = sheet.level - c.play.hitDiceSpent;
-  const rolls = hitDiceRolls.slice(0, available);
-  const healed = rolls.reduce((sum, r) => sum + Math.max(0, r + sheet.abilities.con.mod), 0);
+  const pools = hitDiceLeft(c, sheet);
+  let healed = 0;
+  hitDiceRolls.forEach((r, i) => {
+    const pool = pools.find((p) => p.die === (dice[i] ?? pools[0].die));
+    if (!pool || pool.left <= 0) return;
+    pool.left -= 1;
+    healed += Math.max(0, r + sheet.abilities.con.mod);
+  });
   const shortIds = new Set(sheet.resources.filter((r) => r.reset === 'short').map((r) => r.id));
   const resourcesSpent = Object.fromEntries(Object.entries(c.play.resourcesSpent).filter(([id]) => !shortIds.has(id)));
-  return withPlay(heal(c, healed), {
-    hitDiceSpent: c.play.hitDiceSpent + rolls.length,
+  return withPlay(withHitDice(heal(c, healed), pools), {
     resourcesSpent,
     pactSlotsSpent: 0,
   });
@@ -116,11 +137,17 @@ export function shortRest(c: Character, hitDiceRolls: number[] = []): Character 
  */
 export function longRest(c: Character): Character {
   const sheet = derive(c);
-  const regained = Math.max(1, Math.floor(sheet.level / 2));
-  return withPlay(c, {
+  let regained = Math.max(1, Math.floor(sheet.level / 2));
+  const pools = hitDiceLeft(c, sheet);
+  // The player may choose which dice come back; the biggest are always the best pick.
+  for (const pool of [...pools].sort((a, b) => b.die - a.die)) {
+    const back = Math.min(regained, pool.total - pool.left);
+    pool.left += back;
+    regained -= back;
+  }
+  return withPlay(withHitDice(c, pools), {
     damage: 0,
     tempHp: 0,
-    hitDiceSpent: Math.max(0, c.play.hitDiceSpent - regained),
     deathSaves: { successes: 0, failures: 0 },
     slotsSpent: Array(9).fill(0),
     pactSlotsSpent: 0,
@@ -131,15 +158,19 @@ export function longRest(c: Character): Character {
 }
 
 /**
- * Levels a single-class character up. `hpRoll` is the hit die result, or
- * undefined to take the average. New choices then appear in pendingChoices().
+ * Gains a level in `classId`: the starting class by default, or a new class
+ * (check multiclassBlock first). `hpRoll` is the hit die result, or undefined
+ * to take the average. New choices then appear in pendingChoices().
  */
-export function levelUp(c: Character, hpRoll?: number): Character {
-  const entry = c.classes[0];
-  if (entry.level >= 20) throw new Error('Already level 20');
+export function levelUp(c: Character, hpRoll?: number, classId = c.classes[0].classId): Character {
+  const level = totalLevel(c);
+  if (level >= 20) throw new Error('Already level 20');
   const hpRolls = [...c.hpRolls];
-  hpRolls[entry.level - 1] = hpRoll ?? derive(c).hitDie / 2 + 1;
-  return { ...c, hpRolls, classes: [{ ...entry, level: entry.level + 1 }] };
+  hpRolls[level - 1] = hpRoll ?? content.classes.get(classId).hitDie / 2 + 1;
+  const classes = c.classes.some((e) => e.classId === classId)
+    ? c.classes.map((e) => (e.classId === classId ? { ...e, level: e.level + 1 } : e))
+    : [...c.classes, { classId, level: 1 }];
+  return { ...c, hpRolls, classes };
 }
 
 // --- Death saves, conditions and other toggles ---------------------------------

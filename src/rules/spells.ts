@@ -2,7 +2,7 @@
 import { spellsFor } from '@/content';
 
 import type { Character } from './character';
-import type { Sheet } from './derive';
+import type { Sheet, Spellcasting } from './derive';
 
 export type SpellAccess = {
   cantrips: string[];
@@ -12,21 +12,22 @@ export type SpellAccess = {
   alwaysPrepared: string[];
   /** True when the character chooses a daily list from `spells` (cleric, druid, paladin, wizard). */
   prepares: boolean;
-  highestSlot: number;
 };
 
-export function spellAccess(c: Character, sheet: Sheet): SpellAccess | undefined {
-  const sc = sheet.spellcasting;
-  if (!sc) return undefined;
-  const classId = c.classes[0].classId;
-  const pick = (key: string) => c.choices[key] ?? [];
-  const highestSlot = sc.pactSlots ? sc.pactSlots.level : sc.slots.reduce((hi, n, i) => (n > 0 ? i + 1 : hi), 0);
+/** How a class's prepared spell is stored: the starting class uses the bare id, so one-class heroes never change. */
+export const prepKey = (c: Character, classId: string, spellId: string) => (c.classes[0].classId === classId ? spellId : `${classId}:${spellId}`);
 
-  const cantrips = [...pick(`spells:${classId}:cantrips`), ...pick('trait:high-elf-cantrip:spellOptions')];
+/** Spells for one casting class (the first by default). */
+export function spellAccess(c: Character, sheet: Sheet, sc: Spellcasting | undefined = sheet.spellcasting): SpellAccess | undefined {
+  if (!sc) return undefined;
+  const classId = sc.classId;
+  const pick = (key: string) => c.choices[key] ?? [];
+
+  const cantrips = [...pick(`spells:${classId}:cantrips`), ...(sc === sheet.spellcasting ? pick('trait:high-elf-cantrip:spellOptions') : [])];
   let spells: string[];
   if (classId === 'wizard') spells = pick('spells:wizard:spellbook');
-  else if (sc.preparedMax !== undefined) spells = spellsFor(classId, highestSlot).filter((s) => s.level > 0).map((s) => s.index);
+  else if (sc.preparedMax !== undefined) spells = spellsFor(classId, sc.maxSpellLevel).filter((s) => s.level > 0).map((s) => s.index);
   else spells = pick(`spells:${classId}:known`);
 
-  return { cantrips, spells, alwaysPrepared: sc.alwaysPrepared, prepares: sc.preparedMax !== undefined, highestSlot };
+  return { cantrips, spells, alwaysPrepared: sc.alwaysPrepared, prepares: sc.preparedMax !== undefined };
 }

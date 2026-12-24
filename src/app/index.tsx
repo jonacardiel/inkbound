@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 import { content } from '@/content';
 import type { Character } from '@/rules/character';
 import { derive } from '@/rules/derive';
+import { classLine } from '@/rules/multiclass';
 import { currentHp } from '@/rules/play';
 import { useCharacters, useCharactersHydrated } from '@/state/characters';
 import { useDraft } from '@/state/draft';
@@ -74,12 +75,14 @@ export default function RosterScreen() {
                   </Pressable>
                 );
               }
-              const { entry, cls, race, sheet } = card;
+              const { cls, race, sheet } = card;
+              // One class keeps "Cleric · Level 5"; several read "Paladin 5 / Warlock 2".
+              const line = c.classes.length > 1 ? classLine(c) : `${cls.name} · Level ${sheet.level}`;
               return (
                 <Pressable
                   key={c.id}
                   accessibilityRole="button"
-                  accessibilityLabel={`${c.name}, level ${entry.level} ${race.name} ${cls.name}. Opens the character sheet.`}
+                  accessibilityLabel={`${c.name}, level ${sheet.level} ${race.name} ${c.classes.length > 1 ? classLine(c) : cls.name}. Opens the character sheet.`}
                   accessibilityHint="Long-press for duplicate, backup and delete"
                   onPress={() => router.push(`/character/${c.id}` as Href)}
                   onLongPress={() => setMenuFor(c.id)}
@@ -88,7 +91,7 @@ export default function RosterScreen() {
                     kind="classes"
                     id={cls.index}
                     name={c.name}
-                    tagline={`${race.name} ${cls.name} · Level ${entry.level}`}
+                    tagline={`${race.name} ${line}`}
                     chips={[`HP ${currentHp(c, sheet)}/${sheet.maxHp}`, `AC ${sheet.ac}`]}
                     color={classColors[cls.index]}
                     width={cardWidth}
@@ -120,10 +123,9 @@ export default function RosterScreen() {
 /** What a hero card shows; undefined when the hero's data names something unknown. */
 function summary(c: Character) {
   try {
-    const entry = c.classes[0];
-    const cls = content.classes.get(entry.classId);
+    const cls = content.classes.get(c.classes[0].classId);
     const race = (c.subrace ? content.subraces.find(c.subrace) : undefined) ?? content.races.get(c.race);
-    return { entry, cls, race, sheet: derive(c) };
+    return { cls, race, sheet: derive(c) };
   } catch {
     return undefined;
   }

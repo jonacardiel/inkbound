@@ -13,7 +13,7 @@ export type Character = {
   race: string;
   subrace?: string;
   background: string;
-  /** Array for later multiclassing; the MVP always has exactly one entry. */
+  /** In the order taken: the first is the starting class (saves, full proficiencies, first-level HP). */
   classes: ClassEntry[];
   abilityMethod: 'standard' | 'pointBuy' | 'roll' | 'manual';
   baseScores: Record<Ability, number>;
@@ -49,7 +49,9 @@ export type PlayState = {
   /** Damage taken from max HP; current HP = max - damage (so max-HP changes keep working). */
   damage: number;
   tempHp: number;
+  /** Spent hit dice of the starting class's size; other sizes are in `otherHitDiceSpent`, keyed by die ("8"). */
   hitDiceSpent: number;
+  otherHitDiceSpent?: Record<string, number>;
   deathSaves: { successes: number; failures: number };
   /** Spent slots per spell level, index 0 = 1st level. */
   slotsSpent: number[];
@@ -59,6 +61,7 @@ export type PlayState = {
   exhaustion: number;
   inspiration: boolean;
   concentration?: string;
+  /** Spell ids for the starting class, "<class>:<spell>" for the others (see prepKey in spells.ts). */
   preparedSpells: string[];
   /** Rage and other toggles that change derived numbers. */
   raging?: boolean;

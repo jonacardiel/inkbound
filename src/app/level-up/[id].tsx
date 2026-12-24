@@ -5,9 +5,10 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 
 import { classLevel, content, subclassLevel, type Ability } from '@/content';
 import type { Character } from '@/rules/character';
-import { allChoices, pendingChoices, type Choice } from '@/rules/choices';
+import { allChoices, pendingChoices, subclassChoiceId, type Choice } from '@/rules/choices';
 import { derive, isProficient } from '@/rules/derive';
 import { roll } from '@/rules/dice';
+import { multiclassBlock, totalLevel } from '@/rules/multiclass';
 import { levelUp } from '@/rules/play';
 import { useCharacters } from '@/state/characters';
 import { signedNumber } from '@/ui/AbilityMedallion';
@@ -26,25 +27,30 @@ export default function LevelUp() {
   const save = useCharacters((s) => s.save);
   const [hp, setHp] = useState<{ mode: 'average' | 'roll'; value: number }>();
   const [choices, setChoices] = useState<Record<string, string[]>>({});
-  const [subclassId, setSubclassId] = useState<string>();
+  /** Subclass picks made here, by class. */
+  const [subclasses, setSubclasses] = useState<Record<string, string>>({});
+  /** The class gaining this level; the starting class unless changed. */
+  const [pickedClass, setPickedClass] = useState<string>();
+  const [showOthers, setShowOthers] = useState(false);
 
   const view = useMemo(() => {
     if (!character) return undefined;
-    const entry = character.classes[0];
-    const cls = content.classes.get(entry.classId);
+    const classId = pickedClass ?? character.classes[0].classId;
+    const cls = content.classes.get(classId);
     const before = derive(character);
-    const newLevel = entry.level + 1;
+    const newLevel = totalLevel(character) + 1;
+    const newClassLevel = (character.classes.find((e) => e.classId === classId)?.level ?? 0) + 1;
     const average = cls.hitDie / 2 + 1;
     // The character as it will be after this level-up, with the picks so far.
-    const leveled = levelUp(character, hp?.value ?? average);
+    const leveled = levelUp(character, hp?.value ?? average, classId);
     const preview: Character = {
       ...leveled,
-      classes: [{ ...leveled.classes[0], subclassId: subclassId ?? leveled.classes[0].subclassId }],
+      classes: leveled.classes.map((e) => ({ ...e, subclassId: subclasses[e.classId] ?? e.subclassId })),
       choices: { ...leveled.choices, ...choices },
     };
     const after = derive(preview);
-    const sub = preview.classes[0].subclassId;
-    const featureIds = [...classLevel(cls.index, newLevel).features, ...(sub ? subclassLevel(sub, newLevel)?.features ?? [] : [])];
+    const sub = preview.classes.find((e) => e.classId === classId)?.subclassId;
+    const featureIds = [...classLevel(classId, newClassLevel).features, ...(sub ? subclassLevel(sub, newClassLevel)?.features ?? [] : [])];
     const features = featureIds
       .filter((f) => !ANNOUNCEMENTS.test(f))
       .map((f) => content.features.find(f))
@@ -52,19 +58,13 @@ export default function LevelUp() {
     const pending = pendingChoices(preview);
     // Options reflect the picks made on this screen (e.g. a fighting style taken here isn't offered again as a feat).
     const current = new Map(allChoices(preview).map((c) => [c.id, c]));
-    // Every choice that belongs to this level (answered or not), plus any older ones still open.
-    const levelChoices = [
-      ...new Map(
-        [...pendingChoices({ ...preview, choices: leveled.choices, classes: leveled.classes }), ...pending]
-          .filter((c) => c.level === newLevel || pending.some((p) => p.id === c.id))
-          .map((c) => [c.id, current.get(c.id) ?? c]),
-      ).values(),
-    ];
-    return { cls, before, after, newLevel, average, preview, features, pending, levelChoices };
-  }, [character, hp, choices, subclassId]);
+    // Everything that was open before this screen's picks, answered since or not, plus picks those unlocked.
+    const levelChoices = [...new Map([...pendingChoices(leveled), ...pending].map((c) => [c.id, current.get(c.id) ?? c])).values()];
+    return { cls, before, after, newLevel, newClassLevel, average, preview, features, pending, levelChoices };
+  }, [character, hp, choices, subclasses, pickedClass]);
 
   if (!character || !view) return <View style={styles.screen} />;
-  const { cls, before, after, newLevel, average, preview, features, pending, levelChoices } = view;
+  const { cls, before, after, newLevel, newClassLevel, average, preview, features, pending, levelChoices } = view;
   const color = classColors[cls.index];
   const hpGain = after.maxHp - before.maxHp;
 
@@ -74,11 +74,27 @@ export default function LevelUp() {
     if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
   };
 
-  const values: Record<string, string[]> = { ...preview.choices, subclass: preview.classes[0].subclassId ? [preview.classes[0].subclassId] : [] };
+  const values: Record<string, string[]> = {
+    ...preview.choices,
+    ...Object.fromEntries(preview.classes.map((e) => [subclassChoiceId(preview, e.classId), e.subclassId ? [e.subclassId] : []])),
+  };
   const onChange = (choiceId: string, v: string[]) => {
-    if (choiceId === 'subclass') setSubclassId(v[0]);
+    const subclassOf = preview.classes.find((e) => subclassChoiceId(preview, e.classId) === choiceId);
+    if (subclassOf) setSubclasses((s) => ({ ...s, [subclassOf.classId]: v[0] }));
     else setChoices((c) => ({ ...c, [choiceId]: v }));
   };
+  // Picks belong to the class being leveled, so switching class starts them over.
+  const pickClass = (classId: string) => {
+    if (classId === cls.index) return;
+    setPickedClass(classId);
+    setHp(undefined);
+    setChoices({});
+    setSubclasses({});
+  };
+  const owned = character.classes.map((e) => ({ id: e.classId, label: `${content.classes.get(e.classId).name} ${e.level} → ${e.level + 1}`, block: undefined as string | undefined }));
+  const others = content.classes.all
+    .filter((c) => !character.classes.some((e) => e.classId === c.index))
+    .map((c) => ({ id: c.index, label: `${c.name} 1`, block: multiclassBlock(character, before, c.index) }));
   const picked = new Set(Object.values(preview.choices).flat());
   const locked = new Set([...after.proficiencies].filter((p) => p.startsWith('skill-') && !picked.has(p)));
 
@@ -93,7 +109,9 @@ export default function LevelUp() {
     after.spellcasting?.pactSlots && JSON.stringify(after.spellcasting.pactSlots) !== JSON.stringify(before.spellcasting?.pactSlots)
       ? `Pact slots: ${after.spellcasting.pactSlots.count} × ${ORDINAL[after.spellcasting.pactSlots.level]} level`
       : null;
+  const gained = newClassLevel === 1 ? cls.multiClassing.proficiencies.filter((p) => !before.proficiencies.has(p) && !(p.endsWith('-armor') && before.proficiencies.has('all-armor'))) : [];
   const changes = [
+    gained.length ? `Proficiencies: ${gained.map((p) => content.proficiencies.get(p).name).join(', ')}` : null,
     after.profBonus !== before.profBonus ? `Proficiency bonus ${signedNumber(after.profBonus)}` : null,
     newSlots.length ? `Spell slots: ${newSlots.join(', ')}` : null,
     pactChange,
@@ -123,9 +141,37 @@ export default function LevelUp() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.body}>
       <Stack.Screen options={{ title: `${character.name}: level ${newLevel}` }} />
       <View style={[styles.hero, { borderColor: color }]}>
-        <Text style={styles.heroLevel}>{`${cls.name} ${newLevel - 1} → ${newLevel}`}</Text>
+        <Text style={styles.heroLevel}>{newClassLevel === 1 ? `New class: ${cls.name}` : `${cls.name} ${newClassLevel - 1} → ${newClassLevel}`}</Text>
         <Text style={styles.small}>{`Hit points ${before.maxHp} → ${after.maxHp}${hp ? '' : ' (with average HP)'}`}</Text>
       </View>
+
+      <Section title="Which class?">
+        <View style={styles.classes} accessibilityRole="radiogroup">
+          {[...owned, ...(showOthers ? others : [])].map((o) => {
+            const active = o.id === cls.index;
+            // A rolled hit die is final, so the class it was rolled for is too.
+            const disabled = Boolean(o.block) || (hp?.mode === 'roll' && !active);
+            return (
+              <Pressable
+                key={o.id}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: active, disabled }}
+                disabled={disabled}
+                onPress={() => pickClass(o.id)}
+                style={[styles.classOption, { borderColor: active ? color : palettes.dark.rule, opacity: disabled ? 0.55 : 1 }, active && { backgroundColor: color }]}>
+                <Text style={[styles.choiceText, { color: active ? palettes.dark.table : palettes.dark.ink }]}>{o.label}</Text>
+                {o.block ? <Text style={styles.small}>{o.block}</Text> : null}
+              </Pressable>
+            );
+          })}
+        </View>
+        {showOthers ? null : (
+          <Pressable accessibilityRole="button" onPress={() => setShowOthers(true)} style={styles.addClass}>
+            <Text style={[styles.addClassText, { color }]}>+ Take a level in a new class (multiclass)</Text>
+          </Pressable>
+        )}
+        {showOthers ? <Text style={styles.small}>Multiclassing is an optional rule, so check with your DM first.</Text> : null}
+      </Section>
 
       <Section title="Hit points">
         <Text style={styles.small}>{`Roll your hit die (d${cls.hitDie}) or take the average (${average}). Your Constitution modifier is added either way. A roll is final.`}</Text>
@@ -212,6 +258,10 @@ const styles = StyleSheet.create({
   small: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, color: palettes.dark.inkMuted },
   sectionTitle: { fontFamily: fonts.display, fontSize: 21, color: palettes.dark.ink },
   row: { flexDirection: 'row', gap: space.sm },
+  classes: { gap: space.sm },
+  classOption: { minHeight: 48, borderRadius: 8, borderWidth: 1.5, justifyContent: 'center', paddingHorizontal: space.md, paddingVertical: space.sm },
+  addClass: { minHeight: 44, justifyContent: 'center' },
+  addClassText: { fontFamily: fonts.bodyBold, fontSize: 15 },
   choice: { flex: 1, minHeight: 52, borderRadius: 8, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   choiceText: { fontFamily: fonts.bodyBold, fontSize: 16 },
   gain: { fontFamily: fonts.display, fontSize: 24, textAlign: 'center' },

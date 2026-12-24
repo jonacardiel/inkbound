@@ -4,6 +4,7 @@ import { ABILITIES, classLevel, content, subclassLevel, type Ability, type Equip
 import type { Character } from './character';
 import { featPickId, takenFeats } from './feats';
 import { ITEM_EFFECTS, type ItemEffect } from './magicItems';
+import { totalLevel } from './multiclass';
 import { resourcesFor, type Resource } from './resources';
 import { effectiveMaxHp, effectiveSpeed, passiveScore } from './rollEffects';
 
@@ -11,7 +12,9 @@ export type AbilityLine = { score: number; mod: number; save: number; saveProfic
 export type SkillLine = { ability: Ability; bonus: number; proficient: boolean; expertise: boolean };
 export type Attack = { name: string; itemId?: string; toHit: number; damage: string; damageType: string; range: string };
 
+/** One class's spellcasting. A multiclassed caster has one per casting class. */
 export type Spellcasting = {
+  classId: string;
   ability: Ability;
   saveDc: number;
   attackBonus: number;
@@ -23,7 +26,12 @@ export type Spellcasting = {
   /** For "prepared" casters (cleric, druid, paladin, wizard). */
   preparedMax?: number;
   spellbookSize?: number;
-  /** Slots per spell level, index 0 = 1st level. */
+  /** Highest spell level this class can learn or prepare, from its own level alone. */
+  maxSpellLevel: number;
+  /**
+   * Slots per spell level, index 0 = 1st level. Slots and pact slots belong to
+   * the character, so every casting class lists the same ones.
+   */
   slots: number[];
   pactSlots?: { count: number; level: number };
   alwaysPrepared: string[];
@@ -38,7 +46,8 @@ export type Sheet = {
   maxHp: number;
   /** HP maximum before exhaustion; damage is counted from this. */
   fullMaxHp: number;
-  hitDie: number;
+  /** Hit dice by size, the starting class's first. */
+  hitDice: { die: number; total: number }[];
   ac: number;
   speed: number;
   initiative: number;
@@ -52,7 +61,9 @@ export type Sheet = {
   attacks: Attack[];
   attacksPerAction: number;
   sneakAttack?: string;
+  /** The first casting class; `casters` has all of them. */
   spellcasting?: Spellcasting;
+  casters: Spellcasting[];
   carryingCapacity: number;
 };
 
@@ -93,12 +104,14 @@ export function traitsOf(race: Race, subrace?: Subrace): string[] {
 export function derive(character: Character): Sheet {
   const entry = character.classes[0];
   if (!entry) throw new Error('Character has no class');
+  // The starting class decides saves, full proficiencies and first-level HP.
   const cls = content.classes.get(entry.classId);
-  const level = entry.level;
+  const entries = character.classes.map((e) => ({ ...e, cls: content.classes.get(e.classId), row: classLevel(e.classId, e.level) }));
+  const levelIn = (classId: string) => entries.find((e) => e.classId === classId)?.level ?? 0;
+  const level = totalLevel(character);
   const race = content.races.get(character.race);
   const subrace = character.subrace ? content.subraces.get(character.subrace) : undefined;
-  const levelRow: Level = classLevel(cls.index, level);
-  const profBonus = levelRow.profBonus ?? Math.ceil(level / 4) + 1;
+  const profBonus = Math.ceil(level / 4) + 1;
   const choices = character.choices;
   const chosen = (predicate: (key: string) => boolean) =>
     Object.entries(choices)
@@ -107,9 +120,15 @@ export function derive(character: Character): Sheet {
 
   // --- Features and traits ---------------------------------------------------
   const features = new Set<string>();
-  for (let l = 1; l <= level; l++) {
-    classLevel(cls.index, l).features.forEach((f) => features.add(f));
-    if (entry.subclassId) subclassLevel(entry.subclassId, l)?.features.forEach((f) => features.add(f));
+  for (const e of entries) {
+    for (let l = 1; l <= e.level; l++) {
+      classLevel(e.classId, l).features.forEach((f) => features.add(f));
+      if (e.subclassId) subclassLevel(e.subclassId, l)?.features.forEach((f) => features.add(f));
+    }
+  }
+  // Unarmored Defense can't be gained twice: the class taken first keeps it.
+  if (features.has('barbarian-unarmored-defense') && features.has('monk-unarmored-defense')) {
+    features.delete(entries.find((e) => e.classId === 'barbarian' || e.classId === 'monk')!.classId === 'barbarian' ? 'monk-unarmored-defense' : 'barbarian-unarmored-defense');
   }
   const traits = new Set(traitsOf(race, subrace));
   const has = (id: string) => features.has(id);
@@ -152,6 +171,7 @@ export function derive(character: Character): Sheet {
   const background = content.backgrounds.find(character.background);
   const proficiencies = new Set<string>([
     ...cls.proficiencies,
+    ...entries.slice(1).flatMap((e) => e.cls.multiClassing.proficiencies),
     ...[...traits].flatMap((t) => content.traits.find(t)?.proficiencies ?? []),
     ...(background?.startingProficiencies ?? []),
     // Every proficiency pick: class and race skills, background tools, custom-background skills.
@@ -178,6 +198,7 @@ export function derive(character: Character): Sheet {
   }
 
   // --- Hit points ----------------------------------------------------------------
+  // levelUp() records every roll or average, so the fallback only covers levels in the starting class.
   const hitDie = cls.hitDie;
   let maxHp = hitDie + mods.con;
   for (let l = 2; l <= level; l++) {
@@ -185,7 +206,7 @@ export function derive(character: Character): Sheet {
     maxHp += Math.max(1, roll + mods.con);
   }
   if (traits.has('dwarven-toughness')) maxHp += level;
-  if (has('draconic-resilience')) maxHp += level;
+  if (has('draconic-resilience')) maxHp += levelIn('sorcerer');
   if (feats.has('hardy')) maxHp += 2 * level;
 
   // --- Armor class ----------------------------------------------------------------
@@ -226,7 +247,8 @@ export function derive(character: Character): Sheet {
   let speed = subrace?.speed ?? race.speed;
   const heavy = armor?.armorCategory === 'Heavy';
   if (heavy && (armor.strMinimum ?? 0) > scores.str && race.index !== 'dwarf') speed -= 10;
-  const cs = levelRow.classSpecific ?? {};
+  // No two classes share a class-specific key, so one merged table is safe.
+  const cs: NonNullable<Level['classSpecific']> = Object.assign({}, ...entries.map((e) => e.row.classSpecific));
   if (typeof cs.unarmoredMovement === 'number' && !armor && !shield) speed += cs.unarmoredMovement;
   if (has('fast-movement') && !heavy) speed += 10;
   if (feats.has('fleet-footed')) speed += 10;
@@ -300,40 +322,59 @@ export function derive(character: Character): Sheet {
     range: '5 ft',
   });
 
-  const extraAttacks = typeof cs.extraAttacks === 'number' ? cs.extraAttacks : [...features].some((f) => f.endsWith('extra-attack')) ? 1 : 0;
+  // Extra Attack from several classes doesn't add up: the best one counts.
+  const extraAttacks = Math.max(typeof cs.extraAttacks === 'number' ? cs.extraAttacks : 0, [...features].some((f) => f.endsWith('extra-attack')) ? 1 : 0);
   const sneak = cs.sneakAttack as { diceCount: number; diceValue: number } | undefined;
 
   // --- Spellcasting -------------------------------------------------------------------
-  let spellcasting: Spellcasting | undefined;
-  if (cls.spellcasting && level >= cls.spellcasting.level && levelRow.spellcasting) {
-    const ability = cls.spellcasting.spellcastingAbility;
-    const row = levelRow.spellcasting;
-    const slotCounts = Array.from({ length: 9 }, (_, i) => row[`spellSlotsLevel${(i + 1) as 1}`] ?? 0);
-    const isWarlock = cls.index === 'warlock';
-    const pactLevel = slotCounts.reduce((hi, n, i) => (n > 0 ? i + 1 : hi), 0);
-    const preparedLevel = cls.index === 'paladin' ? Math.floor(level / 2) : level;
+  const slotsIn = (row?: Level['spellcasting']) => Array.from({ length: 9 }, (_, i) => row?.[`spellSlotsLevel${(i + 1) as 1}`] ?? 0);
+  const highest = (slots: number[]) => slots.reduce((hi, n, i) => (n > 0 ? i + 1 : hi), 0);
+  const casting = entries.filter((e) => e.cls.spellcasting && e.level >= e.cls.spellcasting.level && e.row.spellcasting);
+
+  // Pact Magic is its own pool. One other caster uses its own table; two or more
+  // add up their levels (half for paladin and ranger) on the full-caster table.
+  const slotCasters = casting.filter((e) => e.classId !== 'warlock');
+  const casterLevel = slotCasters.reduce((n, e) => n + (['paladin', 'ranger'].includes(e.classId) ? Math.floor(e.level / 2) : e.level), 0);
+  const slots = slotsIn(slotCasters.length > 1 ? classLevel('wizard', casterLevel).spellcasting : slotCasters[0]?.row.spellcasting);
+  const pact = slotsIn(casting.find((e) => e.classId === 'warlock')?.row.spellcasting);
+  const pactLevel = highest(pact);
+
+  const casters = casting.map((e, i): Spellcasting => {
+    const ability = e.cls.spellcasting!.spellcastingAbility;
+    const row = e.row.spellcasting!;
+    const preparedLevel = e.classId === 'paladin' ? Math.floor(e.level / 2) : e.level;
 
     const satisfied = (prereq: { index?: string; type: string }) => {
-      if (prereq.type === 'level') return Number(prereq.index?.split('-').pop()) <= level;
+      if (prereq.type === 'level') return Number(prereq.index?.split('-').pop()) <= e.level;
       return prereq.index !== undefined && (features.has(prereq.index) || choiceValues.has(prereq.index));
     };
-    const subclass = entry.subclassId ? content.subclasses.find(entry.subclassId) : undefined;
+    const subclass = e.subclassId ? content.subclasses.find(e.subclassId) : undefined;
 
-    spellcasting = {
+    return {
+      classId: e.classId,
       ability,
       saveDc: 8 + profBonus + mods[ability],
       attackBonus: profBonus + mods[ability],
       cantripsKnown: row.cantripsKnown ?? 0,
-      bonusCantrips: traits.has('high-elf-cantrip') ? 1 : 0,
+      bonusCantrips: i === 0 && traits.has('high-elf-cantrip') ? 1 : 0,
       spellsKnown: row.spellsKnown,
-      preparedMax: ['cleric', 'druid', 'paladin', 'wizard'].includes(cls.index)
+      preparedMax: ['cleric', 'druid', 'paladin', 'wizard'].includes(e.classId)
         ? Math.max(1, mods[ability] + preparedLevel)
         : undefined,
-      spellbookSize: cls.index === 'wizard' ? 6 + 2 * (level - 1) : undefined,
-      slots: isWarlock ? Array(9).fill(0) : slotCounts,
-      pactSlots: isWarlock ? { count: slotCounts[pactLevel - 1] ?? 0, level: pactLevel } : undefined,
+      spellbookSize: e.classId === 'wizard' ? 6 + 2 * (e.level - 1) : undefined,
+      maxSpellLevel: highest(slotsIn(row)),
+      slots,
+      pactSlots: pactLevel ? { count: pact[pactLevel - 1], level: pactLevel } : undefined,
       alwaysPrepared: (subclass?.spells ?? []).filter((s) => s.prerequisites.every(satisfied)).map((s) => s.spell),
     };
+  });
+
+  // Hit dice of the same size are one pool.
+  const hitDice: Sheet['hitDice'] = [];
+  for (const e of entries) {
+    const pool = hitDice.find((p) => p.die === e.cls.hitDie);
+    if (pool) pool.total += e.level;
+    else hitDice.push({ die: e.cls.hitDie, total: e.level });
   }
 
   return {
@@ -344,7 +385,7 @@ export function derive(character: Character): Sheet {
     // Exhaustion 4 halves the HP maximum.
     maxHp: effectiveMaxHp(character.play, maxHp),
     fullMaxHp: maxHp,
-    hitDie,
+    hitDice,
     ac,
     speed,
     initiative,
@@ -353,11 +394,12 @@ export function derive(character: Character): Sheet {
     features: [...features],
     traits: [...traits],
     feats: [...feats],
-    resources: resourcesFor({ classId: cls.index, level, features, traits, feats, profBonus, mods, classSpecific: cs }),
+    resources: resourcesFor({ level, levelIn, features, traits, feats, profBonus, mods, classSpecific: cs }),
     attacks,
     attacksPerAction: 1 + extraAttacks,
     sneakAttack: sneak ? `${sneak.diceCount}d${sneak.diceValue}` : undefined,
-    spellcasting,
+    spellcasting: casters[0],
+    casters,
     carryingCapacity: scores.str * 15,
   };
 }

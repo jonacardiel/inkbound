@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { content } from '@/content';
 import { RollStage } from '@/dice3d/RollStage';
+import { classLine } from '@/rules/multiclass';
 import { useCharactersHydrated } from '@/state/characters';
 import { DiceTray } from '@/sheet/DiceTray';
 import { HpPanel } from '@/sheet/HpPanel';
@@ -59,7 +60,7 @@ export default function SheetLayout() {
     );
   }
   const { character, sheet, color } = s;
-  const entry = character.classes[0];
+  const subclassNames = character.classes.flatMap((e) => (e.subclassId ? [content.subclasses.find(e.subclassId)?.name ?? ''] : []));
   // find, not get: an unknown id shows as blank text rather than crashing the header.
   const race = (character.subrace ? content.subraces.find(character.subrace) : undefined) ?? content.races.find(character.race);
   const current = pathname.split('/')[3] ?? '';
@@ -78,14 +79,13 @@ export default function SheetLayout() {
               {character.name}
             </Text>
             <Text style={styles.sub} numberOfLines={2}>
-              {`${race?.name ?? ''} ${content.classes.find(entry.classId)?.name ?? ''} ${entry.level}`}
-              {entry.subclassId ? ` · ${content.subclasses.find(entry.subclassId)?.name ?? ''}` : ''}
+              {[`${race?.name ?? ''} ${classLine(character)}`, ...subclassNames].join(' · ')}
             </Text>
           </View>
-          {entry.level < 20 ? (
+          {sheet.level < 20 ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Level up to ${entry.level + 1}`}
+              accessibilityLabel={`Level up to ${sheet.level + 1}`}
               onPress={() => router.push(`/level-up/${character.id}` as Href)}
               style={({ pressed }) => [styles.levelUp, { borderColor: color, opacity: pressed ? 0.7 : 1 }]}>
               <Text style={[styles.levelUpText, { color }]}>▲ Level</Text>

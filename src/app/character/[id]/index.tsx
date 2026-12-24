@@ -4,7 +4,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ABILITIES, content } from '@/content';
 import { d20Plus } from '@/rules/dice';
 import { activeRollEffects, rollEffects } from '@/rules/rollEffects';
-import { currentHp, deathSave, longRest, setExhaustion, shortRest, toggleCondition } from '@/rules/play';
+import { currentHp, deathSave, hitDiceLeft, longRest, setExhaustion, shortRest, toggleCondition } from '@/rules/play';
 import { Button, Section, StatBox, TabBody } from '@/sheet/parts';
 import { useRolls } from '@/sheet/rolls';
 import { useSheet } from '@/sheet/useSheet';
@@ -154,7 +154,7 @@ export default function Overview() {
             <Button label="Long rest" color={color} kind="solid" onPress={() => update(longRest)} a11y="Long rest: restores HP, spell slots and abilities" />
           </View>
         </View>
-        <Text style={styles.small}>{`Hit dice: ${sheet.level - character.play.hitDiceSpent} of ${sheet.level} d${sheet.hitDie} left`}</Text>
+        <Text style={styles.small}>{`Hit dice: ${hitDiceLeft(character, sheet).map((p) => `${p.left} of ${p.total} d${p.die}`).join(', ')} left`}</Text>
       </Section>
 
       <ShortRest visible={restOpen} onClose={() => setRestOpen(false)} />
@@ -167,14 +167,15 @@ export default function Overview() {
 function ShortRest({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const s = useSheet()!;
   const roll = useRolls((r) => r.roll);
-  const [rolls, setRolls] = useState<number[]>([]);
+  const [rolls, setRolls] = useState<{ die: number; value: number }[]>([]);
   const { character, sheet, color, update } = s;
-  const left = sheet.level - character.play.hitDiceSpent - rolls.length;
+  const pools = hitDiceLeft(character, sheet).map((p) => ({ ...p, left: p.left - rolls.filter((r) => r.die === p.die).length }));
+  const left = pools.reduce((n, p) => n + p.left, 0);
   const con = sheet.abilities.con.mod;
-  const healed = rolls.reduce((n, r) => n + Math.max(0, r + con), 0);
+  const healed = rolls.reduce((n, r) => n + Math.max(0, r.value + con), 0);
 
   const finish = () => {
-    update((c) => shortRest(c, rolls));
+    update((c) => shortRest(c, rolls.map((r) => r.value), rolls.map((r) => r.die)));
     setRolls([]);
     onClose();
   };
@@ -184,18 +185,21 @@ function ShortRest({ visible, onClose }: { visible: boolean; onClose: () => void
       <View style={styles.modalWrap}>
         <View style={styles.modal}>
           <Text style={styles.modalTitle}>Short rest</Text>
-          <Text style={styles.small}>{`Spend hit dice to heal. Each one heals d${sheet.hitDie} ${signedNumber(con)}.`}</Text>
+          <Text style={styles.small}>{`Spend hit dice to heal. Each one heals ${pools.map((p) => `d${p.die}`).join(' or ')} ${signedNumber(con)}.`}</Text>
           <Text style={styles.modalBig}>{`+${healed} HP`}</Text>
-          <Text style={styles.small}>{rolls.length ? `Rolled: ${rolls.join(', ')}` : `${left} hit dice available`}</Text>
-          <Button
-            label={`Roll a hit die (${left} left)`}
-            color={color}
-            disabled={left <= 0}
-            onPress={() => {
-              const r = roll(`1d${sheet.hitDie}`, 'Hit die');
-              setRolls((x) => [...x, r.total]);
-            }}
-          />
+          <Text style={styles.small}>{rolls.length ? `Rolled: ${rolls.map((r) => r.value).join(', ')}` : `${left} hit dice available`}</Text>
+          {pools.map((p) => (
+            <Button
+              key={p.die}
+              label={`Roll a ${pools.length > 1 ? `d${p.die}` : 'hit die'} (${p.left} left)`}
+              color={color}
+              disabled={p.left <= 0}
+              onPress={() => {
+                const r = roll(`1d${p.die}`, 'Hit die');
+                setRolls((x) => [...x, { die: p.die, value: r.total }]);
+              }}
+            />
+          ))}
           <Button label="Finish short rest" color={color} kind="solid" onPress={finish} />
           <Button label="Cancel" color={palettes.dark.inkMuted} onPress={() => { setRolls([]); onClose(); }} />
         </View>

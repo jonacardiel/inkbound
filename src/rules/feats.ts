@@ -74,7 +74,7 @@ export function featAllowed(featId: string, character: Character, sheet: Sheet, 
   if (featId === 'grappler') return sheet.abilities.str.score >= 13;
   if (featId === 'battle-mage') return Boolean(sheet.spellcasting);
   if (featId.startsWith('style-')) {
-    if (!FIGHTING_STYLE_CLASSES.includes(character.classes[0].classId)) return false;
+    if (!character.classes.some((e) => FIGHTING_STYLE_CLASSES.includes(e.classId))) return false;
     // Not a style the character already has from their class feature.
     const style = featId.slice('style-'.length);
     return !Object.values(character.choices).flat().some((v) => v.endsWith(`fighting-style-${style}`));

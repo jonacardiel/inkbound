@@ -95,7 +95,14 @@ export type CharClass = {
   startingEquipmentOptions: SrdChoice[];
   subclasses: string[];
   spellcasting?: ClassSpellcasting;
-  multiClassing: unknown;
+  /** Taking this class as a second class: scores needed and the (smaller) proficiency list gained. */
+  multiClassing: {
+    prerequisites?: { abilityScore: Ability; minimumScore: number }[];
+    /** Fighter: any one of these. */
+    prerequisiteOptions?: { from: { options: { ability: Ability; minimum: number }[] } };
+    proficiencies: string[];
+    proficiencyChoices?: SrdChoice[];
+  };
 };
 
 export type Subclass = {

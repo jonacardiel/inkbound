@@ -5,10 +5,11 @@
  * picker; nothing here is class-specific UI.
  *
  * Choice ids are stable strings derived from the SRD source:
- *   subrace, subclass
+ *   subrace, subclass (other classes: subclass:<class>)
  *   race:<race>:<field>            e.g. race:half-elf:abilityBonusOptions
  *   trait:<trait>:<field>          e.g. trait:skill-versatility:proficiencyChoices
  *   class:<class>:<field>:<n>      e.g. class:rogue:proficiencyChoices:0
+ *   multiclass:<class>:<field>:<n> the shorter list of a class added later
  *   feature:<feature>:<field>      e.g. feature:fighter-fighting-style:subfeatureOptions
  *   background:<bg>:<field>
  *   asi:<class>:<level>
@@ -153,7 +154,6 @@ export function allChoices(character: Character, opts: Opts = {}): Choice[] {
   let sheetCache: ReturnType<typeof derive> | undefined;
   const featSheet = () => (sheetCache ??= derive(character));
   const race = content.races.get(character.race);
-  const entry = character.classes[0];
 
   // Race
   if (race.subraces.length) {
@@ -210,64 +210,68 @@ export function allChoices(character: Character, opts: Opts = {}): Choice[] {
     });
   }
 
-  if (!entry) return out;
-  const cls = content.classes.get(entry.classId);
+  if (!character.classes.length) return out;
+  character.classes.forEach((entry, classIndex) => {
+    const cls = content.classes.get(entry.classId);
+    const starting = classIndex === 0;
 
-  // Class skills and tools
-  cls.proficiencyChoices.forEach((pc, i) => {
-    const isSkills = optionsOf(pc).every((o) => o.id.startsWith('skill-'));
-    out.push(fromSrd(`class:${cls.index}:proficiencyChoices:${i}`, pc, isSkills ? 'skills' : 'background', isSkills ? 'tile' : 'chip', 1));
-  });
-  if (opts.includeEquipment) cls.startingEquipmentOptions.forEach((eo, i) => out.push(equipmentChoice(`class:${cls.index}:startingEquipmentOptions:${i}`, eo)));
+    // Class skills and tools
+    // (a class added later grants the shorter multiclass list)
+    (starting ? cls.proficiencyChoices : cls.multiClassing.proficiencyChoices ?? []).forEach((pc, i) => {
+      const isSkills = optionsOf(pc).every((o) => o.id.startsWith('skill-'));
+      out.push(fromSrd(`${starting ? 'class' : 'multiclass'}:${cls.index}:proficiencyChoices:${i}`, pc, isSkills ? 'skills' : 'background', isSkills ? 'tile' : 'chip', 1));
+    });
+    if (starting && opts.includeEquipment) cls.startingEquipmentOptions.forEach((eo, i) => out.push(equipmentChoice(`class:${cls.index}:startingEquipmentOptions:${i}`, eo)));
 
-  // Subclass, when the class reaches its subclass level
-  const subclassLevel = firstSubclassLevel(cls.index);
-  if (subclassLevel && entry.level >= subclassLevel) {
-    out.push({ id: 'subclass', step: 'class', view: 'artCard', level: subclassLevel, label: `Choose your ${content.subclasses.get(cls.subclasses[0]).subclassFlavor}`, count: 1, options: cls.subclasses.map((id) => ({ id })) });
-  }
+    // Subclass, when the class reaches its subclass level
+    const subclassLevel = firstSubclassLevel(cls.index);
+    if (subclassLevel && entry.level >= subclassLevel) {
+      out.push({ id: subclassChoiceId(character, cls.index), step: 'class', view: 'artCard', level: subclassLevel, label: `Choose your ${content.subclasses.get(cls.subclasses[0]).subclassFlavor}`, count: 1, options: cls.subclasses.map((id) => ({ id })) });
+    }
 
-  // Features with options, and ASIs, level by level
-  let previousAsi = 0;
-  for (let level = 1; level <= entry.level; level++) {
-    const row = classLevel(cls.index, level);
-    const featureIds = [...row.features, ...(entry.subclassId ? content.levels.find(`${entry.subclassId}-${level}`)?.features ?? [] : [])];
-    for (const featureId of featureIds) {
-      const fs = content.features.find(featureId)?.featureSpecific;
-      if (!fs) continue;
-      const feature = content.features.get(featureId);
-      for (const field of ['subfeatureOptions', 'expertiseOptions', 'enemyTypeOptions', 'terrainTypeOptions'] as const) {
-        const srd = fs[field];
-        if (srd) out.push(fromSrd(`feature:${featureId}:${field}`, srd, field === 'expertiseOptions' ? 'skills' : 'class', field === 'expertiseOptions' ? 'tile' : 'artCard', level, feature.name));
+    // Features with options, and ASIs, level by level
+    let previousAsi = 0;
+    for (let level = 1; level <= entry.level; level++) {
+      const row = classLevel(cls.index, level);
+      const featureIds = [...row.features, ...(entry.subclassId ? content.levels.find(`${entry.subclassId}-${level}`)?.features ?? [] : [])];
+      for (const featureId of featureIds) {
+        const fs = content.features.find(featureId)?.featureSpecific;
+        if (!fs) continue;
+        const feature = content.features.get(featureId);
+        for (const field of ['subfeatureOptions', 'expertiseOptions', 'enemyTypeOptions', 'terrainTypeOptions'] as const) {
+          const srd = fs[field];
+          if (srd) out.push(fromSrd(`feature:${featureId}:${field}`, srd, field === 'expertiseOptions' ? 'skills' : 'class', field === 'expertiseOptions' ? 'tile' : 'artCard', level, feature.name));
+        }
       }
+      if (featureIds.includes('bonus-proficiencies')) {
+        out.push({
+          id: 'feature:bonus-proficiencies:skills',
+          step: 'skills',
+          view: 'tile',
+          level,
+          label: 'Bonus Proficiencies: any three skills',
+          count: 3,
+          options: content.skills.all.map((s) => ({ id: `skill-${s.index}` })),
+        });
+      }
+      const asiTotal = row.abilityScoreBonuses ?? 0;
+      if (asiTotal > previousAsi) {
+        out.push({
+          id: `asi:${cls.index}:${level}`,
+          step: 'abilities',
+          view: 'chip',
+          level,
+          label: 'Ability Score Improvement: +2 to one ability, +1 to two, or a feat',
+          count: 2,
+          options: [
+            ...ABILITIES.map((a) => ({ id: a })),
+            ...content.feats.all.filter((f) => featAllowed(f.index, character, featSheet(), `asi:${cls.index}:${level}`)).map((f) => ({ id: f.index })),
+          ],
+        });
+      }
+      previousAsi = asiTotal;
     }
-    if (featureIds.includes('bonus-proficiencies')) {
-      out.push({
-        id: 'feature:bonus-proficiencies:skills',
-        step: 'skills',
-        view: 'tile',
-        level,
-        label: 'Bonus Proficiencies: any three skills',
-        count: 3,
-        options: content.skills.all.map((s) => ({ id: `skill-${s.index}` })),
-      });
-    }
-    const asiTotal = row.abilityScoreBonuses ?? 0;
-    if (asiTotal > previousAsi) {
-      out.push({
-        id: `asi:${cls.index}:${level}`,
-        step: 'abilities',
-        view: 'chip',
-        level,
-        label: 'Ability Score Improvement: +2 to one ability, +1 to two, or a feat',
-        count: 2,
-        options: [
-          ...ABILITIES.map((a) => ({ id: a })),
-          ...content.feats.all.filter((f) => featAllowed(f.index, character, featSheet(), `asi:${cls.index}:${level}`)).map((f) => ({ id: f.index })),
-        ],
-      });
-    }
-    previousAsi = asiTotal;
-  }
+  });
 
   // Feats taken at an ASI, and the picks they need (Magic Initiate's spells, Skilled's proficiencies...).
   for (const { asiChoiceId, featId } of takenFeats(character)) {
@@ -287,23 +291,30 @@ export function allChoices(character: Character, opts: Opts = {}): Choice[] {
 
   // Spells
   const sheet = featSheet();
-  const sc = sheet.spellcasting;
-  if (sc) {
-    const maxSpellLevel = sc.pactSlots ? sc.pactSlots.level : sc.slots.reduce((hi, n, i) => (n > 0 ? i + 1 : hi), 0);
-    const leveled = spellsFor(cls.index, maxSpellLevel).filter((s) => s.level > 0).map((s) => ({ id: s.index }));
-    if (sc.cantripsKnown > 0) out.push({ id: `spells:${cls.index}:cantrips`, step: 'spells', view: 'spellCard', level: 1, label: 'Cantrips', count: sc.cantripsKnown, options: spellsFor(cls.index, 0).map((s) => ({ id: s.index })) });
-    if (sc.spellsKnown) out.push({ id: `spells:${cls.index}:known`, step: 'spells', view: 'spellCard', level: 1, label: 'Spells known', count: sc.spellsKnown, options: leveled });
-    if (sc.spellbookSize) out.push({ id: `spells:${cls.index}:spellbook`, step: 'spells', view: 'spellCard', level: 1, label: 'Spells in your spellbook', count: sc.spellbookSize, options: leveled });
+  for (const sc of sheet.casters) {
+    // Name the class when there are several, e.g. "Warlock cantrips".
+    const label = (text: string) => (character.classes.length > 1 ? `${content.classes.get(sc.classId).name} ${text.toLowerCase()}` : text);
+    const leveled = spellsFor(sc.classId, sc.maxSpellLevel).filter((s) => s.level > 0).map((s) => ({ id: s.index }));
+    const add = (key: string, text: string, count: number | undefined, options: ChoiceOption[]) => {
+      if (count) out.push({ id: `spells:${sc.classId}:${key}`, step: 'spells', view: 'spellCard', level: 1, label: label(text), count, options });
+    };
+    add('cantrips', 'Cantrips', sc.cantripsKnown, spellsFor(sc.classId, 0).map((s) => ({ id: s.index })));
+    add('known', 'Spells known', sc.spellsKnown, leveled);
+    add('spellbook', 'Spells in your spellbook', sc.spellbookSize, leveled);
   }
 
   return out;
 }
 
-/** Choices that still need picks. `subrace` and `subclass` live on the character itself. */
+/** The starting class's subclass choice is "subclass"; other classes add their id, e.g. "subclass:warlock". */
+export const subclassChoiceId = (c: Character, classId: string) => (c.classes[0].classId === classId ? 'subclass' : `subclass:${classId}`);
+
+/** Choices that still need picks. `subrace` and subclasses live on the character itself. */
 export function pendingChoices(character: Character, opts: Opts = {}): Choice[] {
   return allChoices(character, opts).filter((c) => {
     if (c.id === 'subrace') return !character.subrace;
-    if (c.id === 'subclass') return !character.classes[0]?.subclassId;
+    const subclassOf = character.classes.find((e) => subclassChoiceId(character, e.classId) === c.id);
+    if (subclassOf) return !subclassOf.subclassId;
     const picked = character.choices[c.id] ?? [];
     // A flexible +1 that now matches the +2 (the +2 was changed) must be picked again.
     if (c.id.endsWith(':flexible:plus1')) return !picked.some((id) => c.options.some((o) => o.id === id));

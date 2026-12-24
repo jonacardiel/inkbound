@@ -1,6 +1,7 @@
 // Backup files: characters exported as JSON so they survive a lost or reset phone.
 import { content } from '@/content';
 import type { Character } from '@/rules/character';
+import { totalLevel } from '@/rules/multiclass';
 
 export const BACKUP_APP = 'dnd-companion';
 export const BACKUP_VERSION = 1;
@@ -31,9 +32,8 @@ function problem(c: Partial<Character>): string | undefined {
   if (typeof c.name !== 'string') return 'missing a name';
   if (c.schemaVersion !== 1) return `unsupported format version ${String(c.schemaVersion)}`;
   if (!c.race || !content.races.find(c.race)) return `unknown race "${String(c.race)}"`;
-  const entry = c.classes?.[0];
-  if (!entry || !content.classes.find(entry.classId)) return 'unknown class';
-  if (!(entry.level >= 1 && entry.level <= 20)) return 'level out of range';
+  if (!Array.isArray(c.classes) || !c.classes.length || c.classes.some((e) => !content.classes.find(e?.classId))) return 'unknown class';
+  if (c.classes.some((e) => !(e.level >= 1)) || !(totalLevel(c as Character) <= 20)) return 'level out of range';
   if (!c.baseScores || !c.choices || !c.play || !c.inventory || !c.currency || !c.bio) return 'incomplete character data';
   return undefined;
 }
